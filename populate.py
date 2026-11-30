@@ -1,14 +1,13 @@
-"""Populate CommonCents with realistic, consistent sample data.
-
-Usage:
+"""Usage:
     python populate.py                  # load into the database (.env)
     python populate.py --scale 10       # ~10x data for the NFR-05 test
     python populate.py --sql-out data.sql   # write INSERTs, no DB needed
 
 Rows are generated in dependency order (Users -> Categories -> Accounts ->
 SharedBudgets -> BudgetMembers -> SpendingLimits -> Transactions ->
-Contributions -> FinancialGoals -> RecurringPayments), so every foreign key
-points to an existing row. The random seed is fixed: runs are repeatable.
+Contributions -> FinancialGoals -> RecurringPayments),
+so every foreign key points to an existing row.
+The random seed is fixed: runs are repeatable.
 All sample users share the demo password "Password123!".
 Names, dates and amounts come from the Faker library (fixed seed).
 """
@@ -21,8 +20,9 @@ from decimal import Decimal
 from faker import Faker
 from werkzeug.security import generate_password_hash
 
-TODAY = date(2026, 11, 27)
-START = TODAY - timedelta(days=365)      # data covers the last 12 months
+TODAY = date(2026, 11, 30)
+START = TODAY - timedelta(days=365)
+# creates random Turkish names
 FAKE = Faker("tr_TR")
 
 DEFAULT_CATS = ["Salary", "Freelance", "Gifts", "Groceries", "Rent",
@@ -32,7 +32,7 @@ DEFAULT_CATS = ["Salary", "Freelance", "Gifts", "Groceries", "Rent",
 INCOME_CATS = {"Salary", "Freelance", "Gifts"}
 CUSTOM_CATS = ["Pet Care", "Gym", "Coffee", "Hobbies", "Travel",
                "Subscriptions"]
-# expense category -> (min, max) typical amount
+# expense category : min-max.
 EXPENSE_RANGE = {
     "Groceries": (8, 120), "Rent": (200, 700), "Utilities": (15, 90),
     "Transport": (2, 40), "Dining Out": (6, 70), "Entertainment": (5, 60),
@@ -82,11 +82,13 @@ SERIALS = {"Users": "user_id", "Categories": "category_id",
            "RecurringPayments": "recurring_id"}
 
 
+# returns random amount of money
 def money(low, high):
     return FAKE.pydecimal(left_digits=6, right_digits=2, positive=True,
                           min_value=low, max_value=high)
 
 
+# returns a random date
 def rand_date(start, end):
     return FAKE.date_between(start_date=start, end_date=end)
 
@@ -95,22 +97,27 @@ def at_noon(day):
     return datetime(day.year, day.month, day.day, 12, 0, 0)
 
 
+# convert turkish letters
+TR_MAP = str.maketrans("\u011f\u00fc\u015f\u0131\u00f6\u00e7"
+                       "\u011e\u00dc\u015e\u0130\u00d6\u00c7",
+                       "gusiocGUSIOC")
+
+
 def ascii_name(text):
-    text = text.translate(str.maketrans("\u011f\u00fc\u015f\u0131\u00f6"
-                                        "\u00e7\u011e\u00dc\u015e\u0130"
-                                        "\u00d6\u00c7", "gusiocGUSIOC"))
+    text = text.translate(TR_MAP)
     return re.sub(r"[^a-z0-9]", "", text.lower())
 
 
 def generate(scale=1):
-    """Return {table: [row tuples]} in dependency order."""
+    # Return {table: [row tuples]} in dependency order.
     random.seed(302)
     Faker.seed(302)
     rows = {t: [] for t in COLUMNS}
+    # create 50 random users
     n_users = 50 * scale
     pw_hash = generate_password_hash("Password123!", method="pbkdf2:sha256")
 
-    # ---- Users: 1 Admin + (n-1) Users, registered over the last 12 months
+    # ---- Users: 1 Admin + (n-1) Users, registered over 12 months ----
     names, active, reg = {}, {}, {}
     for uid in range(1, n_users + 1):
         if uid == 1:
@@ -122,8 +129,9 @@ def generate(scale=1):
             while uname in names.values():
                 uname += str(random.randint(1, 99))
         names[uid] = uname
+        # small amount of acounts are inactive
         active[uid] = uid == 1 or random.random() > 0.08
-        reg[uid] = rand_date(START, START + timedelta(days=270))
+        reg[uid] = rand_date(START, START + timedelta(days=330))
         rows["Users"].append((uid, uname, f"{uname}@example.com", pw_hash,
                               role, active[uid], at_noon(reg[uid])))
     regular = [u for u in names if u > 1]
@@ -136,7 +144,8 @@ def generate(scale=1):
         cat_name[cat_id] = name
         rows["Categories"].append((cat_id, name, True, None))
     for uid in regular:
-        if random.random() < 0.5:
+        # half of the users has custom categories besides than default ones
+        if random.random() < 0.55:
             for name in random.sample(CUSTOM_CATS, random.randint(1, 3)):
                 cat_id += 1
                 cat_name[cat_id] = name
@@ -146,14 +155,16 @@ def generate(scale=1):
     expense_defaults = [default_ids[n] for n in DEFAULT_CATS
                         if n not in INCOME_CATS]
 
-    # ---- Accounts: 2-4 per user (opening balance; final balance later)
+    # ---- Accounts: 2-4 per user (opening balance; final balance later) ---
     acc_owner, acc_type, opening, user_accs = {}, {}, {}, {}
     acc_id = 0
     for uid in names:
         plan = [("Main Checking", "bank", (500, 5000)),
                 ("Wallet", "cash", (1500, 4000))]
-        if random.random() < 0.8:
+        # lets make %80 of the users have a saving account
+        if random.random() < 0.70:
             plan.append(("Savings", "savings", (1000, 10000)))
+        # and %35 has credit card accounts
         if random.random() < 0.35:
             plan.append(("Credit Card", "credit_card", (0, 0)))
         user_accs[uid] = []
@@ -165,16 +176,18 @@ def generate(scale=1):
             rows["Accounts"].append([acc_id, uid, name, kind, None,
                                      at_noon(reg[uid])])
 
-    # ---- SharedBudgets and BudgetMembers (3-5 members, admin never)
+    # ---- SharedBudgets and BudgetMembers (3-5 members, admin never) ---
     members, budget_span = {}, {}
     for b in range(1, 10 * scale + 1):
         owner = random.choice(active_regular)
         start = rand_date(START, START + timedelta(days=120))
         end = start + timedelta(days=random.choice([180, 270, 364]))
         budget_span[b] = (start, end)
+        # add a name and a random money generated
         rows["SharedBudgets"].append(
             (b, owner, BUDGET_NAMES[(b - 1) % len(BUDGET_NAMES)],
              money(2000, 15000), start, end))
+        # owners and regular members are different
         others = random.sample([u for u in active_regular if u != owner],
                                random.randint(2, 4))
         members[b] = [owner] + others
@@ -185,17 +198,19 @@ def generate(scale=1):
                 else "Regular"
             rows["BudgetMembers"].append(
                 (b, u, role, at_noon(start + timedelta(days=i + 1)), True))
-        if random.random() < 0.4:   # a former member (soft-deleted)
+        # soft-delete a member by making it inactive
+        if random.random() < 0.4:
             ex = random.choice([u for u in regular if u not in members[b]])
             rows["BudgetMembers"].append(
                 (b, ex, "Regular", at_noon(start + timedelta(days=3)),
                  False))
 
-    # ---- Transactions
+    # ---- Transactionsn ---
     balance = dict(opening)
     tx_id = 0
     budget_spent = {}
 
+    # basic operation to perform transactions on the account
     def add_tx(acc, cid, bud, amount, day, kind, text):
         nonlocal tx_id
         tx_id += 1
@@ -206,6 +221,8 @@ def generate(scale=1):
         rows["Transactions"].append(
             (tx_id, acc, cid, bud, amount, day, kind, text, at_noon(day)))
 
+    # perform random transactions using their possibility weights and
+    # their amounts of money
     weights = [EXPENSE_WEIGHT.get(cat_name[c], 3) for c in expense_defaults]
     for uid in names:
         first_day = reg[uid]
@@ -228,7 +245,7 @@ def generate(scale=1):
                    money(50, 600), rand_date(first_day, last_day),
                    "income", "Extra income")
         my_budgets = [b for b, m in members.items() if uid in m]
-        for _ in range(int(span * random.uniform(0.35, 0.5))):
+        for _ in range(int(span * random.uniform(0.42, 0.6))):
             day = rand_date(first_day, last_day)
             bud = None
             for b in my_budgets:
@@ -236,7 +253,8 @@ def generate(scale=1):
                 if s <= day <= e and random.random() < 0.15:
                     bud = b
                     break
-            if bud:     # budget expenses use default categories only
+            # budget expenses use default categories only
+            if bud:
                 cid = random.choices(expense_defaults, weights)[0]
             else:
                 pool = expense_defaults + user_cats[uid]
@@ -254,7 +272,7 @@ def generate(scale=1):
         acc[4] = balance[acc[0]]
     rows["Accounts"] = [tuple(a) for a in rows["Accounts"]]
 
-    # ---- SpendingLimits: 3-6 per budget, sized around actual spending
+    # ---- SpendingLimits: 3-6 per budget, sized around actual spending ----
     lim_id = 0
     for b in budget_span:
         for cid in random.sample(expense_defaults, random.randint(3, 6)):
@@ -266,7 +284,7 @@ def generate(scale=1):
             rows["SpendingLimits"].append(
                 (lim_id, b, cid, max(amount, Decimal("50.00"))))
 
-    # ---- Contributions (active members, inside the budget period)
+    # ---- Contributions (active members, inside the budget period) ---
     con_id = 0
     for b, mem in members.items():
         s, e = budget_span[b]
@@ -277,7 +295,7 @@ def generate(scale=1):
                     (con_id, b, u, money(50, 500),
                      rand_date(s, min(e, TODAY))))
 
-    # ---- FinancialGoals (1:1 with a savings account of the same owner)
+    # ---- FinancialGoals (1:1 with a savings account of the same owner)----
     goal_id = 0
     for acc in sorted(acc_owner):
         if acc_type[acc] == "savings" and random.random() < 0.7:
@@ -291,12 +309,14 @@ def generate(scale=1):
                  rand_date(TODAY + timedelta(days=30),
                            TODAY + timedelta(days=600))))
 
-    # ---- RecurringPayments (next_date close to today)
+    # ---- RecurringPayments (next_date close to today)----
     rec_id = 0
     for uid in names:
         count = random.choices([0, 1, 2, 3], [1, 4, 3, 2])[0]
-        for name, cat, lo, hi, freq in random.sample(RECURRING, count):
+        for label, cat, lo, hi, freq in random.sample(RECURRING, count):
             rec_id += 1
+            # Faker-based name: payment type + a generated provider company
+            name = f"{label} - {FAKE.company().translate(TR_MAP)}"[:100]
             acc = random.choice([a for a in user_accs[uid]
                                  if acc_type[a] != "savings"])
             rows["RecurringPayments"].append(
