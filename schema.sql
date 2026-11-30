@@ -1,14 +1,4 @@
--- =====================================================================
--- CommonCents - Personal Finance & Shared Budget Tracker
--- BBF 302E Database Systems, Fall 2026
--- Relational schema for PostgreSQL (Milestone 2, Sections 5-6)
---
--- Usage (psql):
---   createdb commoncents
---   psql -d commoncents -f schema.sql
---
 -- Re-running this file drops and recreates all tables (development only).
--- =====================================================================
 
 -- Deleting users: users are never physically deleted. Closing an account sets
 -- Users.is_active = FALSE (and BudgetMembers.is_active = FALSE); every foreign
@@ -28,14 +18,15 @@ DROP TABLE IF EXISTS Users             CASCADE;
 
 -- ---------- 1. Users (Işıl Altınışık) ----------
 CREATE TABLE Users (
-    user_id        SERIAL       PRIMARY KEY,
+    user_id        SERIAL,
     username       VARCHAR(50)  NOT NULL UNIQUE,
     email          VARCHAR(100) NOT NULL UNIQUE,
-    password_hash  VARCHAR(255) NOT NULL,            -- salted hash, never the plain password
+    password_hash  VARCHAR(255) NOT NULL,            
     role           VARCHAR(10)  NOT NULL DEFAULT 'User',
-    is_active      BOOLEAN      NOT NULL DEFAULT TRUE,   -- soft deletion: closed accounts are kept
+    is_active      BOOLEAN      NOT NULL DEFAULT TRUE,  
     created_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_users_role CHECK (role IN ('User', 'Admin'))
+    PRIMARY KEY (user_id),
+    CONSTRAINT check_user_role CHECK (role IN ('User', 'Admin'))
 );
 
 -- ---------- 2. Accounts (Ahmet Selim Şahintürk) ----------
@@ -51,6 +42,7 @@ CREATE TABLE Accounts (
     CONSTRAINT uq_accounts_id_user   UNIQUE (account_id, user_id)   -- target of FinancialGoals composite FK
 );
 
+
 -- ---------- 3. Categories (Mehmet Arda Öncel) ----------
 CREATE TABLE Categories (
     category_id  SERIAL      PRIMARY KEY,
@@ -65,17 +57,23 @@ CREATE TABLE Categories (
 -- UNIQUE (user_id, name) does not cover NULL owners, so default names are made unique here:
 CREATE UNIQUE INDEX uq_categories_default_name ON Categories (name) WHERE user_id IS NULL;
 
+
 -- ---------- 5. SharedBudgets (Işıl Altınışık) ----------
 CREATE TABLE SharedBudgets (
-    budget_id    SERIAL        PRIMARY KEY,
-    owner_id     INT           NOT NULL REFERENCES Users(user_id) ON DELETE RESTRICT,  -- creator of the budget
+    budget_id    SERIAL,
+    owner_id     INT           NOT NULL,
     name         VARCHAR(100)  NOT NULL,
-    total_limit  NUMERIC(12,2) NOT NULL,
+    total_limit  DECIMAL(12,2) NOT NULL,
     start_date   DATE          NOT NULL,
     end_date     DATE          NOT NULL,
-    CONSTRAINT chk_budgets_limit CHECK (total_limit > 0),
-    CONSTRAINT chk_budgets_dates CHECK (end_date > start_date)
+    PRIMARY KEY (budget_id),
+    FOREIGN KEY (owner_id)
+        REFERENCES Users (user_id)
+        ON DELETE RESTRICT,
+    CONSTRAINT check_budgets_limit CHECK (total_limit > 0),
+    CONSTRAINT check_budgets_dates CHECK (end_date > start_date)
 );
+
 
 -- ---------- 4. Transactions (Mehmet Arda Öncel) ----------
 CREATE TABLE Transactions (
@@ -94,6 +92,7 @@ CREATE TABLE Transactions (
 );
 CREATE INDEX idx_transactions_account_date  ON Transactions (account_id, date);
 CREATE INDEX idx_transactions_budget_cat    ON Transactions (budget_id, category_id);
+
 
 -- ---------- 6. BudgetMembers (Safa Oğuzhan Dişbudak) ----------
 CREATE TABLE BudgetMembers (
