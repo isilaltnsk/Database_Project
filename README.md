@@ -42,13 +42,17 @@ CommonCents is a web application (Flask + PostgreSQL, raw SQL only) for managing
 ```
 .
 ├── README.md
-├── schema.sql          # PostgreSQL schema – 10 tables (Milestone 2)
-├── docs/
-│   ├── BBF302E_Milestone1_Proposal.pdf
-│   ├── BBF302E_Milestone2_CommonCents.docx   # ER diagram & data model design
-│   └── ER_Diagram.png
-└── (Flask application, data-population script and requirements.txt
-     will be added by the team members during Milestone 3)
+├── schema.sql            # PostgreSQL schema - 10 tables, constraints, indexes
+├── populate.py           # sample-data generator (repeatable, --scale N)
+├── app.py, db.py         # Flask app + raw-SQL helper (psycopg2)
+├── requirements.txt, .env.example, .flake8
+├── queries/              # planned complex queries Q-01 ... Q-10 (raw SQL)
+├── crud/                 # per-member raw-SQL CRUD demos (one file each)
+└── docs/
+    ├── BBF302E_Milestone1_Proposal.pdf
+    ├── BBF302E_Milestone2_CommonCents.docx   # ER diagram & data model
+    ├── ER_Diagram.png                        # Chen-notation ER diagram
+    └── WORK_PLAN_M3.md                       # plan for Milestone 3
 ```
 
 ## Database
@@ -57,16 +61,31 @@ The data model has 10 related tables: `Users`, `Accounts`, `Categories`, `Transa
 
 ![ER diagram](docs/ER_Diagram.png)
 
-### Create the database
+### Setup and run
 
-Requires PostgreSQL 13 or newer.
+Requires PostgreSQL 13+ and Python 3.10+.
 
 ```bash
 createdb commoncents
-psql -d commoncents -f schema.sql
+psql -d commoncents -f schema.sql          # (re)creates all tables
+
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cp .env.example .env                        # then edit the DB password
+
+python populate.py                          # ~5,000 transactions; --scale 10 for NFR-05
+flask --app app run                         # http://127.0.0.1:5000/db-check
 ```
 
+Useful URLs: `/db-check`, `/users`, `/stats`, `/queries/q03_monthly_income_expense?user_id=4`.
+CRUD demos (rolled back at the end): `psql -d commoncents -f crud/<file>.sql`.
+Sample users share the demo password `Password123!`.
+
 `schema.sql` drops and recreates all tables, so re-running it resets the database (development only).
+
+### Revision note
+
+The ER diagram in `docs/` was redrawn in Chen notation (entities, attributes, relationships with cardinalities) after Milestone 2; the relational schema was refined at the same time (soft deletion via `is_active`, `ON DELETE RESTRICT` on user and account references, composite FK for goal/account ownership).
 
 ## Team working rules
 
