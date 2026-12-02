@@ -63,7 +63,7 @@ CREATE TABLE SharedBudgets (
     budget_id    SERIAL,
     owner_id     INT           NOT NULL,
     name         VARCHAR(100)  NOT NULL,
-    total_limit  DECIMAL(12,2) NOT NULL,
+    total_limit  NUMERIC(12,2) NOT NULL,
     start_date   DATE          NOT NULL,
     end_date     DATE          NOT NULL,
     PRIMARY KEY (budget_id),
