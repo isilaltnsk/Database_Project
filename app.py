@@ -64,15 +64,28 @@ def stats():
     return jsonify(fetch_all(sql))
 
 
+def query_params():
+    """Collect the parameters the planned queries use (from the URL)."""
+    args = request.args
+    return {
+        "user_id": args.get("user_id", 2, type=int),
+        "budget_id": args.get("budget_id", 1, type=int),
+        "date_from": args.get("date_from", "2026-01-01"),
+        "date_to": args.get("date_to", "2026-12-31"),
+        "min_tx": args.get("min_tx", 0, type=int),
+        "limit": args.get("limit", 20, type=int),
+        "offset": args.get("offset", 0, type=int),
+        "filter_user_id": args.get("filter_user_id", type=int),
+        "category_id": args.get("category_id", type=int),
+        "min_amount": args.get("min_amount", type=float),
+        "max_amount": args.get("max_amount", type=float),
+    }
+
+
 @app.route("/queries/<name>")
 def planned_query(name):
     """Run a planned query, e.g. /queries/q03_monthly_income_expense."""
-    params = {
-        "user_id": request.args.get("user_id", 2, type=int),
-        "budget_id": request.args.get("budget_id", 1, type=int),
-        "year": request.args.get("year", 2026, type=int),
-    }
-    return jsonify(run_query_file(name, params))
+    return jsonify(run_query_file(name, query_params()))
 
 
 if __name__ == "__main__":
