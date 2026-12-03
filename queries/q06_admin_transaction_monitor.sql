@@ -26,16 +26,16 @@ LEFT JOIN SharedBudgets AS sb
 
 WHERE
     (
-        %(start_date)s::date IS NULL
-        OR t.date >= %(start_date)s::date
+        %(date_from)s::date IS NULL
+        OR t.date >= %(date_from)s::date
     )
     AND (
-        %(end_date)s::date IS NULL
-        OR t.date <= %(end_date)s::date
+        %(date_to)s::date IS NULL
+        OR t.date <= %(date_to)s::date
     )
     AND (
-        %(user_id)s::int IS NULL
-        OR u.user_id = %(user_id)s::int
+        %(filter_user_id)s::int IS NULL
+        OR u.user_id = %(filter_user_id)s::int
     )
     AND (
         %(category_id)s::int IS NULL
@@ -46,7 +46,7 @@ WHERE
         OR t.amount >= %(min_amount)s::numeric
     )
     AND (
-        &(max_amount)s::numeric IS NULL
+        %(max_amount)s::numeric IS NULL
         OR t.amount <= %(max_amount)s::numeric
     )
 
