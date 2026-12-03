@@ -16,7 +16,10 @@ SELECT
         0
     ) AS remaining_amount,
 
-    fg.deadline - CURRENT_DATE AS days_left,
+    GREATEST(
+        fg.deadline - CURRENT_DATE,
+        0
+    ) AS days_left,
 
     CASE
         WHEN fg.current_amount >= fg.target_amount THEN 0
