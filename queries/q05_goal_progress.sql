@@ -8,7 +8,7 @@ SELECT
 
     ROUND(
         (fg.current_amount / fg.target_amount) *  100,
-        -2
+        2
     ) AS progress_percentage,
 
     GREATEST(
@@ -48,7 +48,7 @@ WHERE fg.user_id = %(filter_user_id)s
 
 ORDER BY
     CASE
-        WHEN fg.deadline - CURRENT_DATE <= 30 THEN 1
+        WHEN fg.deadline - CURRENT_DATE <= 30 AND fg.deadline - CURRENT_DATE > 0 THEN 1
         WHEN fg.deadline < CURRENT_DATE THEN 2
         WHEN fg.current_amount >= fg.target_amount THEN 3
         ELSE 4
