@@ -20,13 +20,10 @@ SELECT
 
     CASE
         WHEN fg.current_amount >= fg.target_amount THEN 0
-        WHEN fg.deadline < CURRENT_DATE THEN NULL
+        WHEN fg.deadline <= CURRENT_DATE THEN NULL
         ELSE ROUND(
             (fg.target_amount - fg.current_amount) /
-            GREATEST(
-                CEIL((fg.deadline - CURRENT_DATE) / 30.0),
-                1
-            ),
+            CEIL((fg.deadline - CURRENT_DATE) / 30.0),
             2
         )
     END AS needed_monthly_savings,
