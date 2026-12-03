@@ -44,7 +44,7 @@ JOIN Accounts AS a
     ON fg.account_id = a.account_id
     AND fg.user_id = a.user_id
 
-WHERE fg.user_id = %(user_id)s
+WHERE fg.user_id = %(filter_user_id)s
 
 ORDER BY
     CASE
