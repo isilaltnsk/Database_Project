@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Register{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>Create an account</h1>
+  {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="username">Username</label>
+    <input id="username" name="username" value="{{ values.get('username', '') }}" required maxlength="50">
+    <p class="hint">3-50 characters: letters, digits, _ or .</p>
+    <label for="email">E-mail</label>
+    <input id="email" name="email" type="email" value="{{ values.get('email', '') }}" required maxlength="100">
+    <label for="password">Password</label>
+    <input id="password" name="password" type="password" required minlength="8">
+    <p class="hint">At least 8 characters.</p>
+    <label for="confirm">Repeat password</label>
+    <input id="confirm" name="confirm" type="password" required>
+    <p><button type="submit">Register</button></p>
+  </form>
+  <p>Already registered? <a href="{{ url_for('auth.login') }}">Log in</a></p>
+</div>
+{% endblock %}

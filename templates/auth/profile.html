@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}My profile{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>My profile</h1>
+  {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="username">Username</label>
+    <input id="username" name="username" value="{{ values.username }}" required maxlength="50">
+    <label for="email">E-mail</label>
+    <input id="email" name="email" type="email" value="{{ values.email }}" required maxlength="100">
+    <label for="new_password">New password (leave empty to keep the current one)</label>
+    <input id="new_password" name="new_password" type="password" minlength="8">
+    <label for="confirm">Repeat new password</label>
+    <input id="confirm" name="confirm" type="password">
+    <label for="password">Current password (required to save)</label>
+    <input id="password" name="password" type="password" required>
+    <p><button type="submit">Save changes</button></p>
+  </form>
+</div>
+{% if current_user.role != 'Admin' %}
+<div class="card">
+  <h1>Close my account</h1>
+  <p>Your account is deactivated and you can no longer log in. Your past
+  records stay in the system.</p>
+  <form method="post" action="{{ url_for('auth.close_account') }}" class="stack"
+        onsubmit="return confirm('Close your account?');">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="close_password">Current password</label>
+    <input id="close_password" name="password" type="password" required>
+    <p><button type="submit" class="danger">Close account</button></p>
+  </form>
+</div>
+{% endif %}
+{% endblock %}

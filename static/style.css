@@ -1,0 +1,43 @@
+/* Temporary base styles (Isil). Safa owns the final layout (NFR-02). */
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: #1f2933; background: #f4f6f8; }
+a { color: #0b6bcb; }
+.topbar { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center;
+  justify-content: space-between; padding: .75rem 1rem; background: #12355b; }
+.topbar a, .topbar .link { color: #fff; text-decoration: none; }
+.brand { font-weight: 700; font-size: 1.2rem; }
+nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; }
+main { max-width: 960px; margin: 1rem auto; padding: 0 1rem; }
+h1 { font-size: 1.5rem; margin: .5rem 0 1rem; }
+.card { background: #fff; border-radius: 8px; padding: 1rem; margin-bottom: 1rem;
+  box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+form.stack label { display: block; margin: .75rem 0 .25rem; font-weight: 600; }
+form.stack input { width: 100%; padding: .55rem; border: 1px solid #9aa5b1; border-radius: 6px; font: inherit; }
+.hint { font-size: .85rem; color: #52606d; margin: .2rem 0 0; }
+button, .button { display: inline-block; padding: .55rem 1rem; border: 0; border-radius: 6px;
+  background: #0b6bcb; color: #fff; font: inherit; cursor: pointer; text-decoration: none; }
+button.danger { background: #c0392b; }
+button.link { background: none; padding: 0; text-decoration: underline; }
+form.inline { display: inline; margin: 0; }
+.flash { padding: .6rem .9rem; border-radius: 6px; margin: 0 0 1rem; }
+.flash.success { background: #d9f2e1; color: #14532d; }
+.flash.error, .errors { background: #fde2e1; color: #7f1d1d; }
+.errors { padding: .6rem .9rem .6rem 2rem; border-radius: 6px; margin: 0 0 1rem; }
+table { width: 100%; border-collapse: collapse; background: #fff; margin-bottom: 1rem; }
+th, td { padding: .5rem .6rem; text-align: left; border-bottom: 1px solid #e4e7eb; }
+td.num, th.num { text-align: right; }
+.bar { background: #e4e7eb; border-radius: 4px; height: .6rem; min-width: 5rem; }
+.bar span { display: block; height: 100%; border-radius: 4px; background: #2f9e44; }
+.bar.over span { background: #c0392b; }
+.actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.badge { padding: .1rem .5rem; border-radius: 10px; background: #e4e7eb; font-size: .85rem; }
+.badge.off { background: #fde2e1; color: #7f1d1d; }
+@media (max-width: 640px) {
+  /* tables become stacked cards: no horizontal scrolling at 360 px */
+  table.stack thead { display: none; }
+  table.stack, table.stack tbody, table.stack tr, table.stack td { display: block; width: 100%; }
+  table.stack tr { margin-bottom: .75rem; border: 1px solid #e4e7eb; border-radius: 8px; padding: .25rem 0; }
+  table.stack td { display: flex; justify-content: space-between; gap: 1rem; text-align: right;
+    border: 0; padding: .3rem .75rem; }
+  table.stack td::before { content: attr(data-label); font-weight: 600; text-align: left; }
+}
