@@ -215,14 +215,21 @@ def profile():
 
 @bp.route("/profile/close", methods=["POST"])
 def close_account():
-    """Close the account: soft delete (Users.is_active = FALSE)."""
+    """Close the account: soft delete (is_active = FALSE), history kept."""
     if g.user["role"] == "Admin":
         abort(403)
     if not current_password_ok(request.form.get("password", "")):
         flash("Account not closed: the password was wrong.", "error")
         return redirect(url_for("auth.profile"))
-    execute("UPDATE Users SET is_active = FALSE "
-            "WHERE user_id = %(user_id)s", {"user_id": g.user["user_id"]})
+    # One statement = atomic: the user and all their memberships are
+    # deactivated together (nothing is physically deleted).
+    execute(
+        "WITH closed AS (UPDATE Users SET is_active = FALSE "
+        "WHERE user_id = %(user_id)s RETURNING user_id) "
+        "UPDATE BudgetMembers SET is_active = FALSE "
+        "WHERE user_id IN (SELECT user_id FROM closed)",
+        {"user_id": g.user["user_id"]},
+    )
     session.clear()
     flash("Your account has been closed.", "success")
     return redirect(url_for("auth.login"))
