@@ -5,8 +5,10 @@ from pathlib import Path
 from flask import Flask, abort, jsonify, request
 
 from db import fetch_all
+from routes.accounts import bp as accounts_bp
 
 app = Flask(__name__)
+app.register_blueprint(accounts_bp)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-only-change-me")
 
 QUERY_DIR = Path(__file__).parent / "queries"
