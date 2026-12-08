@@ -16,7 +16,7 @@ JOIN Accounts AS a
     ON t.account_id = a.account_id
 
 JOIN Users AS u
-    ON t.account_id = u.account_id
+    ON a.user_id = u.user_id
 
 JOIN Categories AS c
     ON t.category_id = c.category_id
