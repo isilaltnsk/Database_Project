@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}CommonCents{% endblock %} - CommonCents</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  {% block extra_head %}{% endblock %}
 </head>
 <body>
   <header class="topbar">
@@ -14,7 +15,8 @@
         {% if current_user.role == 'Admin' %}
           <a href="{{ url_for('admin_users.users_page') }}">Users</a>
         {% else %}
-          <a href="{{ url_for('budgets.list_budgets') }}">Shared budgets</a>
+          <a href="{{ url_for('budgets.list_budgets') }}">Shared Budgets</a>
+          <a href="{{ url_for('accounts.list_accounts') }}">Accounts</a>
         {% endif %}
         <a href="{{ url_for('auth.profile') }}">{{ current_user.username }}</a>
         <form method="post" action="{{ url_for('auth.logout') }}" class="inline">
