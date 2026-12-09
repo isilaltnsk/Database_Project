@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Shared budgets{% endblock %}
+{% block content %}
+<h1>My shared budgets</h1>
+<div class="actions"><a class="button" href="{{ url_for('budgets.create_budget') }}">New shared budget</a></div>
+{% if budgets %}
+<table class="stack">
+  <thead><tr>
+    <th>Budget</th><th>My role</th><th class="num">Members</th><th class="num">Limit</th>
+    <th class="num">Contributed</th><th class="num">Spent</th><th>Used</th>
+  </tr></thead>
+  <tbody>
+  {% for b in budgets %}
+    <tr>
+      <td data-label="Budget"><a href="{{ url_for('budgets.show_budget', budget_id=b.budget_id) }}">{{ b.name }}</a></td>
+      <td data-label="My role">{{ b.role }}</td>
+      <td data-label="Members" class="num">{{ b.members }}</td>
+      <td data-label="Limit" class="num">{{ '%.2f' % b.total_limit }}</td>
+      <td data-label="Contributed" class="num">{{ '%.2f' % b.contributed_total }}</td>
+      <td data-label="Spent" class="num">{{ '%.2f' % b.spent_total }}</td>
+      <td data-label="Used">
+        {{ b.used_percent }}%
+        <div class="bar {{ 'over' if b.used_percent > 100 }}"><span style="width: {{ [b.used_percent, 100] | min }}%"></span></div>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p class="card">You are not in any shared budget yet. Create one or ask a Budget Manager to invite you.</p>
+{% endif %}
+{% endblock %}

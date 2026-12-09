@@ -1,0 +1,223 @@
+"""Shared budget pages: list (Q-01), create, edit, delete, members (FR-04).
+
+Rules: whoever creates a budget becomes its Budget Manager and owner.
+Budget Managers can edit the budget and invite/remove members; only the
+owner can delete it. Members who are not managers can view it and leave.
+"""
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+import psycopg2.errors
+from flask import (Blueprint, abort, flash, g, redirect, render_template,
+                   request, url_for)
+
+from db import execute, fetch_all, fetch_one, read_query
+
+bp = Blueprint("budgets", __name__, url_prefix="/budgets")
+
+MAX_LIMIT = Decimal("9999999999.99")
+
+
+@bp.before_request
+def users_only():
+    """Admins manage users, not budgets (admins are never members)."""
+    if g.user["role"] == "Admin":
+        abort(403)
+
+
+def load_budget(budget_id):
+    """Budget plus the current user's active role in it; 404 otherwise."""
+    row = fetch_one(
+        "SELECT b.budget_id, b.owner_id, b.name, b.total_limit, "
+        "b.start_date, b.end_date, o.username AS owner_name, "
+        "bm.role AS my_role "
+        "FROM SharedBudgets b "
+        "JOIN Users o ON o.user_id = b.owner_id "
+        "JOIN BudgetMembers bm ON bm.budget_id = b.budget_id "
+        "AND bm.user_id = %(user_id)s AND bm.is_active "
+        "WHERE b.budget_id = %(budget_id)s",
+        {"user_id": g.user["user_id"], "budget_id": budget_id},
+    )
+    if row is None:
+        abort(404)
+    return row
+
+
+def load_managed_budget(budget_id):
+    budget = load_budget(budget_id)
+    if budget["my_role"] != "Budget Manager":
+        abort(403)
+    return budget
+
+
+def parse_budget_form(form):
+    """Validate the budget form. Returns (values, errors)."""
+    values = {
+        "name": form.get("name", "").strip(),
+        "total_limit": form.get("total_limit", "").strip(),
+        "start_date": form.get("start_date", "").strip(),
+        "end_date": form.get("end_date", "").strip(),
+    }
+    errors = []
+    if not values["name"] or len(values["name"]) > 100:
+        errors.append("Name is required (max 100 characters).")
+    try:
+        limit = Decimal(values["total_limit"])
+        if (not limit.is_finite() or limit <= 0 or limit > MAX_LIMIT
+                or limit.as_tuple().exponent < -2):
+            raise InvalidOperation
+    except InvalidOperation:
+        errors.append("Total limit must be a positive amount with at most "
+                      "2 decimals.")
+    try:
+        start = date.fromisoformat(values["start_date"])
+        end = date.fromisoformat(values["end_date"])
+        if end <= start:
+            errors.append("End date must be after the start date.")
+    except ValueError:
+        errors.append("Enter valid start and end dates.")
+    return values, errors
+
+
+@bp.route("/")
+def list_budgets():
+    """Q-01: every budget the user actively belongs to, with totals."""
+    rows = fetch_all(read_query("q01_my_shared_budgets"),
+                     {"user_id": g.user["user_id"]})
+    return render_template("budgets/list.html", budgets=rows)
+
+
+@bp.route("/new", methods=["GET", "POST"])
+def create_budget():
+    values, errors = {}, []
+    if request.method == "POST":
+        values, errors = parse_budget_form(request.form)
+        if not errors:
+            try:
+                # One statement = atomic: budget and its manager row.
+                row = execute(
+                    "WITH b AS ("
+                    " INSERT INTO SharedBudgets (owner_id, name, "
+                    " total_limit, start_date, end_date) "
+                    " VALUES (%(user_id)s, %(name)s, %(total_limit)s, "
+                    " %(start_date)s, %(end_date)s) RETURNING budget_id) "
+                    "INSERT INTO BudgetMembers (budget_id, user_id, role) "
+                    "SELECT budget_id, %(user_id)s, 'Budget Manager' "
+                    "FROM b RETURNING budget_id",
+                    dict(values, user_id=g.user["user_id"]),
+                )
+            except psycopg2.errors.CheckViolation:
+                errors.append("The database rejected these values.")
+            else:
+                flash("Shared budget created. You are its Budget Manager.",
+                      "success")
+                return redirect(url_for("budgets.show_budget",
+                                        budget_id=row[0]["budget_id"]))
+    return render_template("budgets/form.html", values=values, errors=errors,
+                           budget=None)
+
+
+@bp.route("/<int:budget_id>")
+def show_budget(budget_id):
+    budget = load_budget(budget_id)
+    members = fetch_all(
+        "SELECT u.user_id, u.username, bm.role, bm.joined_at "
+        "FROM BudgetMembers bm JOIN Users u ON u.user_id = bm.user_id "
+        "WHERE bm.budget_id = %(budget_id)s AND bm.is_active "
+        "ORDER BY (bm.role = 'Budget Manager') DESC, u.username",
+        {"budget_id": budget_id},
+    )
+    return render_template("budgets/detail.html", budget=budget,
+                           members=members)
+
+
+@bp.route("/<int:budget_id>/edit", methods=["GET", "POST"])
+def edit_budget(budget_id):
+    budget = load_managed_budget(budget_id)
+    values = {
+        "name": budget["name"], "total_limit": budget["total_limit"],
+        "start_date": budget["start_date"], "end_date": budget["end_date"],
+    }
+    errors = []
+    if request.method == "POST":
+        values, errors = parse_budget_form(request.form)
+        if not errors:
+            try:
+                execute(
+                    "UPDATE SharedBudgets SET name = %(name)s, "
+                    "total_limit = %(total_limit)s, "
+                    "start_date = %(start_date)s, end_date = %(end_date)s "
+                    "WHERE budget_id = %(budget_id)s",
+                    dict(values, budget_id=budget_id),
+                )
+            except psycopg2.errors.CheckViolation:
+                errors.append("The database rejected these values.")
+            else:
+                flash("Budget updated.", "success")
+                return redirect(url_for("budgets.show_budget",
+                                        budget_id=budget_id))
+    return render_template("budgets/form.html", values=values, errors=errors,
+                           budget=budget)
+
+
+@bp.route("/<int:budget_id>/delete", methods=["POST"])
+def delete_budget(budget_id):
+    """Only the owner. Members, limits and contributions go with it."""
+    budget = load_budget(budget_id)
+    if budget["owner_id"] != g.user["user_id"]:
+        abort(403)
+    execute("DELETE FROM SharedBudgets WHERE budget_id = %(budget_id)s",
+            {"budget_id": budget_id})
+    flash("Shared budget deleted.", "success")
+    return redirect(url_for("budgets.list_budgets"))
+
+
+@bp.route("/<int:budget_id>/invite", methods=["POST"])
+def invite_member(budget_id):
+    load_managed_budget(budget_id)
+    who = request.form.get("who", "").strip()
+    target = fetch_one(
+        "SELECT user_id FROM Users WHERE is_active AND role <> 'Admin' "
+        "AND (username = %(who)s OR LOWER(email) = LOWER(%(who)s))",
+        {"who": who},
+    )
+    if not who or target is None:
+        flash("No active user with that username or e-mail.", "error")
+    else:
+        # A removed member can be invited again; an active one is untouched.
+        added = execute(
+            "INSERT INTO BudgetMembers (budget_id, user_id, role) "
+            "VALUES (%(budget_id)s, %(user_id)s, 'Regular') "
+            "ON CONFLICT (budget_id, user_id) DO UPDATE "
+            "SET is_active = TRUE, role = 'Regular', "
+            "joined_at = CURRENT_TIMESTAMP "
+            "WHERE BudgetMembers.is_active = FALSE RETURNING user_id",
+            {"budget_id": budget_id, "user_id": target["user_id"]},
+        )
+        if added:
+            flash("Member added.", "success")
+        else:
+            flash("That user is already a member.", "error")
+    return redirect(url_for("budgets.show_budget", budget_id=budget_id))
+
+
+@bp.route("/<int:budget_id>/members/<int:user_id>/remove", methods=["POST"])
+def remove_member(budget_id, user_id):
+    """A manager removes a member, or a member leaves (history is kept)."""
+    budget = load_budget(budget_id)
+    is_manager = budget["my_role"] == "Budget Manager"
+    if not (is_manager or user_id == g.user["user_id"]):
+        abort(403)
+    if user_id == budget["owner_id"]:
+        flash("The owner cannot be removed. Delete the budget instead.",
+              "error")
+    else:
+        execute(
+            "UPDATE BudgetMembers SET is_active = FALSE "
+            "WHERE budget_id = %(budget_id)s AND user_id = %(user_id)s",
+            {"budget_id": budget_id, "user_id": user_id},
+        )
+        flash("Member removed.", "success")
+    if user_id == g.user["user_id"]:
+        return redirect(url_for("budgets.list_budgets"))
+    return redirect(url_for("budgets.show_budget", budget_id=budget_id))
