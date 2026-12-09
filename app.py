@@ -35,6 +35,7 @@ for _name in OPTIONAL_PAGES:
 def page_flags():
     return {"has_accounts": "accounts" in app.blueprints}
 
+
 QUERY_DIR = Path(__file__).parent / "queries"
 
 
