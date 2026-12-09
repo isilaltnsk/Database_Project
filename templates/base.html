@@ -9,16 +9,16 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="{{ url_for('index') }}">CommonCents</a>
+    <a class="brand" href="{{ url_for('index') }}"><span class="logo">¢</span>CommonCents</a>
     <nav>
       {% if current_user %}
         {% if current_user.role == 'Admin' %}
-          <a href="{{ url_for('admin_users.users_page') }}">Users</a>
+          <a href="{{ url_for('admin_users.users_page') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('admin_users') }}">Users</a>
         {% else %}
-          <a href="{{ url_for('budgets.list_budgets') }}">Shared Budgets</a>
-          <a href="{{ url_for('accounts.list_accounts') }}">Accounts</a>
+          <a href="{{ url_for('budgets.list_budgets') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('budgets') }}">Shared Budgets</a>
+          {% if has_accounts %}<a href="{{ url_for('accounts.list_accounts') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('accounts') }}">Accounts</a>{% endif %}
         {% endif %}
-        <a href="{{ url_for('auth.profile') }}">{{ current_user.username }}</a>
+        <a class="user" href="{{ url_for('auth.profile') }}"><span class="avatar">{{ current_user.username[:1] | upper }}</span>{{ current_user.username }}</a>
         <form method="post" action="{{ url_for('auth.logout') }}" class="inline">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="link">Log out</button>
@@ -32,10 +32,11 @@
   <main>
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% for category, message in messages %}
-        <p class="flash {{ category }}">{{ message }}</p>
+        <div class="flash {{ category }}" role="alert">{{ message }}</div>
       {% endfor %}
     {% endwith %}
     {% block content %}{% endblock %}
   </main>
+  <footer class="footer">CommonCents &middot; BBF 302E Database Systems</footer>
 </body>
 </html>

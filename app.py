@@ -1,15 +1,39 @@
 """CommonCents - Flask application entry point (Milestone 3 skeleton)."""
+import importlib
 import os
 from pathlib import Path
 
-from flask import Flask, abort, jsonify, request
+from flask import Flask, abort, jsonify, redirect, request
 
+import admin_users
+import auth
+import budgets
+from auth import admin_required, home_url
 from db import fetch_all
-from routes.accounts import bp as accounts_bp
 
 app = Flask(__name__)
-app.register_blueprint(accounts_bp)
 app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-only-change-me")
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+# Pages of each member live in their own module (blueprint).
+app.register_blueprint(auth.bp)
+app.register_blueprint(budgets.bp)
+app.register_blueprint(admin_users.bp)
+
+# Pages of other members are registered when their module exists, so the
+# app keeps starting while they are still being pushed (add names here).
+OPTIONAL_PAGES = ("routes.accounts",)
+for _name in OPTIONAL_PAGES:
+    try:
+        app.register_blueprint(importlib.import_module(_name).bp)
+    except ModuleNotFoundError as exc:
+        if exc.name not in (_name, _name.split(".")[0]):
+            raise  # a real missing dependency inside the module
+
+
+@app.context_processor
+def page_flags():
+    return {"has_accounts": "accounts" in app.blueprints}
 
 QUERY_DIR = Path(__file__).parent / "queries"
 
@@ -24,10 +48,11 @@ def run_query_file(name, params):
 
 @app.route("/")
 def index():
-    return jsonify(app="CommonCents", status="running")
+    return redirect(home_url())
 
 
 @app.route("/db-check")
+@admin_required
 def db_check():
     """Raw SQL #1: proves the database connection works."""
     rows = fetch_all("SELECT version() AS version, NOW() AS server_time")
@@ -37,6 +62,7 @@ def db_check():
 
 
 @app.route("/users")
+@admin_required
 def users():
     """Raw SQL #2: list active users (parametrized, paginated)."""
     limit = request.args.get("limit", 10, type=int)
@@ -49,6 +75,7 @@ def users():
 
 
 @app.route("/stats")
+@admin_required
 def stats():
     """Raw SQL #3: row counts of all tables (used for the NFR-05 check)."""
     sql = """
@@ -85,6 +112,7 @@ def query_params():
 
 
 @app.route("/queries/<name>")
+@admin_required
 def planned_query(name):
     """Run a planned query, e.g. /queries/q03_monthly_income_expense."""
     return jsonify(run_query_file(name, query_params()))
