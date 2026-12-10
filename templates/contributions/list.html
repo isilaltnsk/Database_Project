@@ -35,11 +35,12 @@
   </form>
 </div>
 
-<h2>Member totals</h2>
+<h2 id="members">Member totals</h2>
 <p class="muted">Every member, current and former, with their share of all contributions (Q-09).</p>
+{% set is_manager = budget.my_role == 'Budget Manager' %}
 {% if totals %}
 <table class="stack">
-  <thead><tr><th class="num">Rank</th><th>Member</th><th>Role</th><th class="num">Contributions</th><th class="num">Total</th><th>Share</th></tr></thead>
+  <thead><tr><th class="num">Rank</th><th>Member</th><th>Role</th><th class="num">Contributions</th><th class="num">Total</th><th>Share</th>{% if is_manager %}<th></th>{% endif %}</tr></thead>
   <tbody>
   {% for t in totals %}
     <tr class="{{ 'former' if not t.active_member }}">
@@ -51,6 +52,20 @@
       <td data-label="Share" class="share-cell">
         <div class="share"><div class="bar"><span style="width: {{ t.share_percent }}%"></span></div><span>{{ t.share_percent }}%</span></div>
       </td>
+      {% if is_manager %}
+      <td data-label="" class="row-actions">
+        {% if t.active_member and not (t.role == 'Budget Manager' and t.user_id == budget.owner_id) %}
+        {% set new_role = 'Regular' if t.role == 'Budget Manager' else 'Budget Manager' %}
+        <form method="post" class="inline"
+              action="{{ url_for('contributions.set_role', budget_id=budget.budget_id, user_id=t.user_id) }}"
+              onsubmit="return confirm('Make {{ t.username }} {{ new_role }}?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="role" value="{{ new_role }}">
+          <button type="submit" class="link">{{ 'Make regular' if new_role == 'Regular' else 'Make manager' }}</button>
+        </form>
+        {% elif t.user_id == budget.owner_id %}<span class="badge">owner</span>{% endif %}
+      </td>
+      {% endif %}
     </tr>
   {% endfor %}
   </tbody>

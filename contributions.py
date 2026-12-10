@@ -9,6 +9,9 @@ Rules (Milestone 2, CRUD plan):
 - Members edit and delete only their own contributions, and only while
   they are still active members (EXISTS check in the SQL).
 - Member totals come from Q-09, so former members keep their history.
+- Budget Managers change members' roles (BudgetMembers). The owner always
+  stays a Budget Manager, and nobody is demoted unless another active
+  Budget Manager remains; the budget row is locked first (FOR UPDATE).
 """
 from datetime import date
 from decimal import Decimal, InvalidOperation
@@ -17,8 +20,8 @@ import psycopg2.errors
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, url_for)
 
-from budgets import load_budget
-from db import execute, fetch_all, fetch_one, read_query
+from budgets import load_budget, load_managed_budget
+from db import execute, fetch_all, fetch_one, get_connection, read_query
 
 bp = Blueprint("contributions", __name__, url_prefix="/budgets")
 
@@ -208,6 +211,85 @@ def delete_contribution(budget_id, contribution_id):
               "error")
     return redirect(url_for("contributions.list_contributions",
                             budget_id=budget_id))
+
+
+ROLES = ("Budget Manager", "Regular")
+
+LOCK_BUDGET = ("SELECT budget_id FROM SharedBudgets "
+               "WHERE budget_id = %(budget_id)s FOR UPDATE")
+
+# 0 rows unless: the actor is an active Budget Manager, the target is an
+# active member with another role, and for a demotion the target is not
+# the owner and another active Budget Manager remains.
+CHANGE_ROLE = """
+    UPDATE BudgetMembers bm
+    SET role = %(role)s
+    WHERE bm.budget_id = %(budget_id)s AND bm.user_id = %(user_id)s
+      AND bm.is_active AND bm.role <> %(role)s
+      AND EXISTS (SELECT 1 FROM BudgetMembers me
+                  WHERE me.budget_id = bm.budget_id
+                    AND me.user_id = %(actor_id)s
+                    AND me.role = 'Budget Manager' AND me.is_active)
+      AND (%(role)s = 'Budget Manager'
+           OR (bm.user_id <> (SELECT owner_id FROM SharedBudgets
+                              WHERE budget_id = bm.budget_id)
+               AND EXISTS (SELECT 1 FROM BudgetMembers other
+                           WHERE other.budget_id = bm.budget_id
+                             AND other.user_id <> bm.user_id
+                             AND other.role = 'Budget Manager'
+                             AND other.is_active)))
+    RETURNING bm.user_id, bm.role
+"""
+
+
+def change_role(budget_id, user_id, role):
+    """Lock the budget row, then change the role: one DB transaction.
+
+    The lock makes role changes of the same budget wait for each other, so
+    two managers demoting each other at the same moment cannot leave the
+    budget without a Budget Manager. Returns True if the role changed.
+    """
+    params = {"budget_id": budget_id, "user_id": user_id, "role": role,
+              "actor_id": g.user["user_id"]}
+    conn = get_connection()
+    try:
+        with conn:  # commit on success, rollback on any error
+            with conn.cursor() as cur:
+                cur.execute(LOCK_BUDGET, params)
+                cur.execute(CHANGE_ROLE, params)
+                return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
+@bp.route("/<int:budget_id>/members/<int:user_id>/role", methods=["POST"])
+def set_role(budget_id, user_id):
+    """A Budget Manager promotes a member or makes a manager Regular."""
+    budget = load_managed_budget(budget_id)
+    role = request.form.get("role", "")
+    if role not in ROLES:
+        abort(400)
+    target = fetch_one(
+        "SELECT u.username, bm.role, bm.is_active FROM BudgetMembers bm "
+        "JOIN Users u ON u.user_id = bm.user_id "
+        "WHERE bm.budget_id = %(budget_id)s AND bm.user_id = %(user_id)s",
+        {"budget_id": budget_id, "user_id": user_id},
+    )
+    if target is None:
+        abort(404)
+    if change_role(budget_id, user_id, role):
+        flash(f"{target['username']} is now {role}.", "success")
+    elif not target["is_active"]:
+        flash("Only active members can get a new role.", "error")
+    elif target["role"] == role:
+        flash(f"{target['username']} is already {role}.", "error")
+    elif user_id == budget["owner_id"]:
+        flash("The owner always stays a Budget Manager.", "error")
+    else:
+        flash("Not changed: the budget must keep at least one other "
+              "active Budget Manager.", "error")
+    return redirect(url_for("contributions.list_contributions",
+                            budget_id=budget_id, _anchor="members"))
 
 
 @bp.route("/<int:budget_id>/limits")
