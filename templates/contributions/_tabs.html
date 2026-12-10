@@ -1,0 +1,7 @@
+{# Sub-navigation shared by the pages of one budget. #}
+<nav class="tabs" aria-label="Budget pages">
+  <a href="{{ url_for('budgets.show_budget', budget_id=budget.budget_id) }}"
+     class="{{ 'active' if request.endpoint == 'budgets.show_budget' }}">Overview</a>
+  <a href="{{ url_for('contributions.list_contributions', budget_id=budget.budget_id) }}"
+     class="{{ 'active' if request.endpoint and request.endpoint.startswith('contributions.') and 'limit' not in request.endpoint }}">Contributions</a>
+</nav>

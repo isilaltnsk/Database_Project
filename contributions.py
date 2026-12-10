@@ -1,0 +1,210 @@
+"""Contribution pages of a shared budget (FR-09, Q-09).
+
+Owner: Safa Oguzhan Disbudak (BudgetMembers, Contributions).
+
+Rules (Milestone 2, CRUD plan):
+- Only active members of a budget see its contributions.
+- Only an active member can add a contribution; the SQL itself checks the
+  membership (INSERT ... SELECT), so a removed member cannot add one.
+- Members edit and delete only their own contributions, and only while
+  they are still active members (EXISTS check in the SQL).
+- Member totals come from Q-09, so former members keep their history.
+"""
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+import psycopg2.errors
+from flask import (Blueprint, abort, flash, g, redirect, render_template,
+                   request, url_for)
+
+from budgets import load_budget
+from db import execute, fetch_all, fetch_one, read_query
+
+bp = Blueprint("contributions", __name__, url_prefix="/budgets")
+
+MAX_AMOUNT = Decimal("9999999999.99")  # NUMERIC(12,2)
+PER_PAGE = 20
+
+# The session user must still be an active member of the budget.
+ACTIVE_MEMBER = (
+    "EXISTS (SELECT 1 FROM BudgetMembers bm "
+    "WHERE bm.budget_id = c.budget_id AND bm.user_id = c.user_id "
+    "AND bm.is_active)"
+)
+
+
+@bp.before_request
+def users_only():
+    """Admins are never budget members, so these pages are not theirs."""
+    if g.user["role"] == "Admin":
+        abort(403)
+
+
+def parse_contribution_form(form):
+    """Validate amount and date.
+
+    Returns (values, data, errors): values are the texts typed (shown again
+    in the form), data are the parsed Decimal and date sent to the SQL.
+    """
+    values = {
+        "amount": form.get("amount", "").strip(),
+        "date": form.get("date", "").strip(),
+    }
+    data, errors = {}, []
+    try:
+        amount = Decimal(values["amount"])
+        if (not amount.is_finite() or amount <= 0 or amount > MAX_AMOUNT
+                or amount.as_tuple().exponent < -2):
+            raise InvalidOperation
+        data["amount"] = amount
+    except InvalidOperation:
+        errors.append("Amount must be a positive number with at most "
+                      "2 decimals (for example 150 or 99.90).")
+    try:
+        data["date"] = date.fromisoformat(values["date"])
+        if data["date"] > date.today():
+            errors.append("The date cannot be in the future.")
+    except ValueError:
+        errors.append("Enter a valid date.")
+    return values, data, errors
+
+
+def page_number():
+    return max(request.args.get("page", 1, type=int), 1)
+
+
+def render_contributions(budget, values=None, errors=None, status=200):
+    """The contributions page: Q-09 totals, the list and the add form."""
+    budget_id = budget["budget_id"]
+    totals = fetch_all(read_query("q09_contribution_totals"),
+                       {"budget_id": budget_id})
+    page = page_number()
+    rows = fetch_all(
+        "SELECT c.contribution_id, c.user_id, u.username, c.amount, c.date "
+        "FROM Contributions c JOIN Users u ON u.user_id = c.user_id "
+        "WHERE c.budget_id = %(budget_id)s "
+        "ORDER BY c.date DESC, c.contribution_id DESC "
+        "LIMIT %(limit)s OFFSET %(offset)s",
+        # one extra row tells us whether a next page exists
+        {"budget_id": budget_id, "limit": PER_PAGE + 1,
+         "offset": (page - 1) * PER_PAGE},
+    )
+    grand_total = sum((t["total_contributed"] for t in totals), Decimal(0))
+    count = sum(t["contributions"] for t in totals)
+    mine = next((t for t in totals if t["user_id"] == g.user["user_id"]),
+                None)
+    if values is None:
+        values = {"amount": "", "date": date.today().isoformat()}
+    return render_template(
+        "contributions/list.html", budget=budget, totals=totals,
+        contributions=rows[:PER_PAGE], has_next=len(rows) > PER_PAGE,
+        page=page, grand_total=grand_total, count=count, mine=mine,
+        values=values, errors=errors or [], today=date.today().isoformat(),
+    ), status
+
+
+@bp.route("/<int:budget_id>/contributions")
+def list_contributions(budget_id):
+    """Q-09 member totals and every contribution of the budget."""
+    return render_contributions(load_budget(budget_id))
+
+
+@bp.route("/<int:budget_id>/contributions", methods=["POST"])
+def add_contribution(budget_id):
+    budget = load_budget(budget_id)
+    values, data, errors = parse_contribution_form(request.form)
+    if not errors:
+        try:
+            # INSERT ... SELECT: 0 rows unless the user is an active member.
+            added = execute(
+                "INSERT INTO Contributions (budget_id, user_id, amount, date) "
+                "SELECT bm.budget_id, bm.user_id, %(amount)s, %(date)s "
+                "FROM BudgetMembers bm "
+                "WHERE bm.budget_id = %(budget_id)s "
+                "AND bm.user_id = %(user_id)s AND bm.is_active "
+                "RETURNING contribution_id",
+                dict(data, budget_id=budget_id,
+                     user_id=g.user["user_id"]),
+            )
+        except psycopg2.errors.CheckViolation:
+            errors.append("The database rejected this amount.")
+        else:
+            if added:
+                flash("Contribution added.", "success")
+                return redirect(url_for("contributions.list_contributions",
+                                        budget_id=budget_id))
+            errors.append("Only active members can add contributions.")
+    return render_contributions(budget, values, errors, status=400)
+
+
+def load_own_contribution(budget_id, contribution_id):
+    """The user's own contribution in this budget; 404 otherwise."""
+    row = fetch_one(
+        "SELECT contribution_id, amount, date FROM Contributions "
+        "WHERE contribution_id = %(cid)s AND budget_id = %(budget_id)s "
+        "AND user_id = %(user_id)s",
+        {"cid": contribution_id, "budget_id": budget_id,
+         "user_id": g.user["user_id"]},
+    )
+    if row is None:
+        abort(404)
+    return row
+
+
+@bp.route("/<int:budget_id>/contributions/<int:contribution_id>/edit",
+          methods=["GET", "POST"])
+def edit_contribution(budget_id, contribution_id):
+    budget = load_budget(budget_id)
+    row = load_own_contribution(budget_id, contribution_id)
+    values = {"amount": row["amount"], "date": row["date"].isoformat()}
+    errors = []
+    if request.method == "POST":
+        values, data, errors = parse_contribution_form(request.form)
+        if not errors:
+            try:
+                changed = execute(
+                    "UPDATE Contributions c "
+                    "SET amount = %(amount)s, date = %(date)s "
+                    "WHERE c.contribution_id = %(cid)s "
+                    "AND c.budget_id = %(budget_id)s "
+                    "AND c.user_id = %(user_id)s AND " + ACTIVE_MEMBER + " "
+                    "RETURNING c.contribution_id",
+                    dict(data, cid=contribution_id, budget_id=budget_id,
+                         user_id=g.user["user_id"]),
+                )
+            except psycopg2.errors.CheckViolation:
+                errors.append("The database rejected this amount.")
+            else:
+                if changed:
+                    flash("Contribution updated.", "success")
+                    return redirect(url_for(
+                        "contributions.list_contributions",
+                        budget_id=budget_id))
+                errors.append("Only active members can change their "
+                              "contributions.")
+    return render_template("contributions/form.html", budget=budget,
+                           contribution=row, values=values, errors=errors,
+                           today=date.today().isoformat()
+                           ), 400 if errors else 200
+
+
+@bp.route("/<int:budget_id>/contributions/<int:contribution_id>/delete",
+          methods=["POST"])
+def delete_contribution(budget_id, contribution_id):
+    load_budget(budget_id)
+    load_own_contribution(budget_id, contribution_id)
+    deleted = execute(
+        "DELETE FROM Contributions c "
+        "WHERE c.contribution_id = %(cid)s AND c.budget_id = %(budget_id)s "
+        "AND c.user_id = %(user_id)s AND " + ACTIVE_MEMBER + " "
+        "RETURNING c.contribution_id",
+        {"cid": contribution_id, "budget_id": budget_id,
+         "user_id": g.user["user_id"]},
+    )
+    if deleted:
+        flash("Contribution deleted.", "success")
+    else:
+        flash("Only active members can delete their contributions.",
+              "error")
+    return redirect(url_for("contributions.list_contributions",
+                            budget_id=budget_id))
