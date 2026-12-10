@@ -3,5 +3,7 @@
   <a href="{{ url_for('budgets.show_budget', budget_id=budget.budget_id) }}"
      class="{{ 'active' if request.endpoint == 'budgets.show_budget' }}">Overview</a>
   <a href="{{ url_for('contributions.list_contributions', budget_id=budget.budget_id) }}"
-     class="{{ 'active' if request.endpoint and request.endpoint.startswith('contributions.') and 'limit' not in request.endpoint }}">Contributions</a>
+     class="{{ 'active' if request.endpoint in ('contributions.list_contributions', 'contributions.add_contribution', 'contributions.edit_contribution') }}">Contributions</a>
+  <a href="{{ url_for('contributions.budget_vs_limit', budget_id=budget.budget_id) }}"
+     class="{{ 'active' if request.endpoint == 'contributions.budget_vs_limit' }}">Budget vs limit</a>
 </nav>

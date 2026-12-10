@@ -1,4 +1,4 @@
-"""Contribution pages of a shared budget (FR-09, Q-09).
+"""Contribution pages (FR-09, Q-09) and budget-vs-limit page (FR-12, Q-10).
 
 Owner: Safa Oguzhan Disbudak (BudgetMembers, Contributions).
 
@@ -208,3 +208,33 @@ def delete_contribution(budget_id, contribution_id):
               "error")
     return redirect(url_for("contributions.list_contributions",
                             budget_id=budget_id))
+
+
+@bp.route("/<int:budget_id>/limits")
+def budget_vs_limit(budget_id):
+    """Q-10: each category limit against the budget's spending (FR-12)."""
+    budget = load_budget(budget_id)
+    rows = fetch_all(read_query("q10_budget_vs_limit"),
+                     {"budget_id": budget_id})
+    if rows:  # Q-10 repeats the whole budget's figures on every row
+        overall = {key: rows[0][key] for key in
+                   ("budget_limit", "budget_spent", "budget_used_percent")}
+    else:  # no category limits yet: the budget's own figures only
+        overall = fetch_one(
+            "SELECT b.total_limit AS budget_limit, "
+            "COALESCE(SUM(t.amount), 0) AS budget_spent, "
+            "ROUND(COALESCE(SUM(t.amount), 0) * 100 / b.total_limit, 1) "
+            "AS budget_used_percent "
+            "FROM SharedBudgets b "
+            "LEFT JOIN Transactions t ON t.budget_id = b.budget_id "
+            "AND t.type = 'expense' "
+            "WHERE b.budget_id = %(budget_id)s GROUP BY b.total_limit",
+            {"budget_id": budget_id},
+        )
+    overall["remaining"] = overall["budget_limit"] - overall["budget_spent"]
+    return render_template(
+        "contributions/limits.html", budget=budget, limits=rows,
+        overall=overall,
+        exceeded=[r for r in rows if r["status"] == "exceeded"],
+        near=[r for r in rows if r["status"] == "near limit"],
+    )

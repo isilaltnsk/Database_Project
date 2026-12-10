@@ -20,6 +20,7 @@ h2 { margin-top: 1.5rem; }
 .share > span { min-width: 3.4rem; text-align: right; font-variant-numeric: tabular-nums;
   font-weight: 600; }
 tr.former td { color: var(--muted); }
+.negative { color: var(--bad); }
 .row-actions { white-space: nowrap; text-align: right; }
 .row-actions a { margin-right: .4rem; }
 .pager { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; margin-bottom: 1rem; }
