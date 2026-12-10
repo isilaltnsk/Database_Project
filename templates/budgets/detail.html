@@ -1,7 +1,9 @@
 {% extends "base.html" %}
 {% block title %}{{ budget.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='contributions.css') }}">{% endblock %}
 {% block content %}
 <h1>{{ budget.name }}</h1>
+{% include "contributions/_tabs.html" %}
 <div class="card">
   <p>Owner: <strong>{{ budget.owner_name }}</strong><br>
   Total limit: <strong>{{ '%.2f' % budget.total_limit }}</strong><br>

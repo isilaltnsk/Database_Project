@@ -8,6 +8,7 @@ from flask import Flask, abort, jsonify, redirect, request
 import admin_users
 import auth
 import budgets
+import contributions
 from auth import admin_required, home_url
 from db import fetch_all
 
@@ -18,6 +19,7 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 # Pages of each member live in their own module (blueprint).
 app.register_blueprint(auth.bp)
 app.register_blueprint(budgets.bp)
+app.register_blueprint(contributions.bp)
 app.register_blueprint(admin_users.bp)
 
 # Pages of other members are registered when their module exists, so the
