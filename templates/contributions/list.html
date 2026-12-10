@@ -58,7 +58,8 @@
         {% set new_role = 'Regular' if t.role == 'Budget Manager' else 'Budget Manager' %}
         <form method="post" class="inline"
               action="{{ url_for('contributions.set_role', budget_id=budget.budget_id, user_id=t.user_id) }}"
-              onsubmit="return confirm('Make {{ t.username }} {{ new_role }}?');">
+              data-confirm="Make {{ t.username }} {{ new_role }}?"
+              onsubmit="return confirm(this.dataset.confirm);">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <input type="hidden" name="role" value="{{ new_role }}">
           <button type="submit" class="link">{{ 'Make regular' if new_role == 'Regular' else 'Make manager' }}</button>
@@ -87,7 +88,8 @@
           <a href="{{ url_for('contributions.edit_contribution', budget_id=budget.budget_id, contribution_id=c.contribution_id) }}">Edit</a>
           <form method="post" class="inline"
                 action="{{ url_for('contributions.delete_contribution', budget_id=budget.budget_id, contribution_id=c.contribution_id) }}"
-                onsubmit="return confirm('Delete this contribution of {{ '%.2f' % c.amount }}?');">
+                data-confirm="Delete this contribution of {{ '%.2f' % c.amount }}?"
+                onsubmit="return confirm(this.dataset.confirm);">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="link">Delete</button>
           </form>

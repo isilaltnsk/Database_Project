@@ -27,6 +27,7 @@ bp = Blueprint("contributions", __name__, url_prefix="/budgets")
 
 MAX_AMOUNT = Decimal("9999999999.99")  # NUMERIC(12,2)
 PER_PAGE = 20
+MAX_PAGE = 100000  # keeps OFFSET far below the BIGINT limit
 
 # The session user must still be an active member of the budget.
 ACTIVE_MEMBER = (
@@ -73,7 +74,8 @@ def parse_contribution_form(form):
 
 
 def page_number():
-    return max(request.args.get("page", 1, type=int), 1)
+    """?page= of the list, kept in 1..MAX_PAGE (bad values give 1)."""
+    return min(max(request.args.get("page", 1, type=int), 1), MAX_PAGE)
 
 
 def render_contributions(budget, values=None, errors=None, status=200):
