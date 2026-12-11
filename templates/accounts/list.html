@@ -1,0 +1,103 @@
+
+{% extends "base.html" %}
+
+{% block title %}Accounts{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet"
+      href="{{ url_for('static', filename='accounts.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="accounts-page">
+
+    <div class="accounts-heading">
+        <div>
+            <p class="accounts-eyebrow">PERSONAL FINANCE</p>
+            <h1>My Accounts</h1>
+            <p>Manage your personal financial accounts.</p>
+        </div>
+
+        <a class="button"
+           href="{{ url_for('accounts.create_account') }}">
+            + New Account
+        </a>
+    </div>
+
+    {% if accounts %}
+
+    <div class="accounts-grid">
+
+        {% for account in accounts %}
+
+        <article class="card account-card">
+
+            <div class="account-card-top">
+                <span class="account-kind">
+                    {{ account.type | replace('_', ' ') }}
+                </span>
+
+                <span class="account-number">
+                    #{{ account.account_id }}
+                </span>
+            </div>
+
+            <h2>{{ account.name }}</h2>
+
+            <p>Current balance</p>
+
+            <p class="account-balance">
+                {{ "{:,.2f}".format(account.balance) }}
+            </p>
+
+            <div class="account-actions">
+
+                <a class="button button-outline"
+                   href="{{ url_for(
+                       'accounts.edit_account',
+                       account_id=account.account_id
+                   ) }}">
+                    Edit
+                </a>
+
+                <form method="post"
+                      action="{{ url_for(
+                          'accounts.delete_account',
+                          account_id=account.account_id
+                      ) }}"
+                      onsubmit="return confirm('Delete this account?');">
+
+                    <input type="hidden"
+                           name="csrf_token"
+                           value="{{ csrf_token() }}">
+
+                    <button type="submit" class="danger">
+                        Delete
+                    </button>
+
+                </form>
+
+            </div>
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="card accounts-empty">
+        <h2>No accounts yet</h2>
+        <p>Create your first account to start tracking your finances.</p>
+
+        <a class="button"
+           href="{{ url_for('accounts.create_account') }}">
+            Create Account
+        </a>
+    </div>
+
+    {% endif %}
+
+</section>
+{% endblock %}
