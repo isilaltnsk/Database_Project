@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Edit spending limit{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='contributions.css') }}">{% endblock %}
+{% block content %}
+{% include "contributions/_tabs.html" %}
+<div class="card">
+  <p class="eyebrow">Spending limit</p>
+  <h1>Edit spending limit</h1>
+  <p>Budget: <strong>{{ budget.name }}</strong><br>
+  Category: <strong>{{ limit.category }}</strong></p>
+  {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="max_amount">Max amount</label>
+    <input id="max_amount" name="max_amount" type="number" step="0.01" min="0.01"
+           value="{{ values.get('max_amount', '') }}" required>
+    <div class="form-actions">
+      <button type="submit">Save</button>
+      <a href="{{ url_for('spending_limits.list_limits', budget_id=budget.budget_id) }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

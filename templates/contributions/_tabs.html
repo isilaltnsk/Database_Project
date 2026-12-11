@@ -6,4 +6,6 @@
      class="{{ 'active' if request.endpoint in ('contributions.list_contributions', 'contributions.add_contribution', 'contributions.edit_contribution') }}">Contributions</a>
   <a href="{{ url_for('contributions.budget_vs_limit', budget_id=budget.budget_id) }}"
      class="{{ 'active' if request.endpoint == 'contributions.budget_vs_limit' }}">Budget vs limit</a>
+  <a href="{{ url_for('spending_limits.list_limits', budget_id=budget.budget_id) }}"
+     class="{{ 'active' if request.endpoint and request.endpoint.startswith('spending_limits') }}">Spending limits</a>
 </nav>
