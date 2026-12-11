@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}Edit contribution · {{ budget.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='contributions.css') }}">{% endblock %}
+{% block content %}
+<div class="card narrow">
+  <p class="eyebrow">{{ budget.name }}</p>
+  <h1>Edit contribution</h1>
+  {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" class="stack" novalidate>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="amount">Amount</label>
+    <input id="amount" name="amount" type="number" step="0.01" min="0.01" inputmode="decimal"
+           value="{{ values.amount }}" required>
+    <label for="date">Date</label>
+    <input id="date" name="date" type="date" max="{{ today }}" value="{{ values.date }}" required>
+    <div class="form-actions">
+      <button type="submit">Save</button>
+      <a href="{{ url_for('contributions.list_contributions', budget_id=budget.budget_id) }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}
