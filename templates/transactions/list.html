@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Transactions{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">Transactions</p><h1>My transactions</h1></div>
+  <a class="button" href="{{ url_for('transactions.new_transaction') }}">+ New transaction</a>
+</div>
+{% if not user_has_accounts %}
+<div class="flash error" role="alert">
+  You have no accounts yet, so you cannot record transactions. Account
+  management is provided by the Accounts pages.
+</div>
+{% endif %}
+{% if transactions %}
+<table class="stack">
+  <thead>
+    <tr><th>Date</th><th>Type</th><th>Category</th><th>Account</th>
+        <th>Amount</th><th>Description</th><th></th></tr>
+  </thead>
+  <tbody>
+  {% for t in transactions %}
+    <tr>
+      <td data-label="Date">{{ t.date }}</td>
+      <td data-label="Type">
+        <span class="badge {{ 'manager' if t.type == 'income' }}">{{ t.type }}</span>
+      </td>
+      <td data-label="Category">{{ t.category }}</td>
+      <td data-label="Account">{{ t.account }}</td>
+      <td data-label="Amount">{{ '%.2f' % t.amount }}</td>
+      <td data-label="Description">{{ t.description or '' }}</td>
+      <td data-label="">
+        <form method="post" class="inline"
+              action="{{ url_for('transactions.delete_transaction', transaction_id=t.transaction_id) }}"
+              onsubmit="return confirm('Delete this transaction and adjust the balance?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="link">Delete</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<div class="actions">
+  {% if page > 1 %}
+    <a href="{{ url_for('transactions.list_transactions', page=page-1) }}">&larr; Newer</a>
+  {% endif %}
+  {% if has_next %}
+    <a href="{{ url_for('transactions.list_transactions', page=page+1) }}">Older &rarr;</a>
+  {% endif %}
+</div>
+{% else %}
+<div class="card empty"><div class="icon">🧾</div><h2>No transactions yet</h2>
+<p class="muted">Record income or an expense to get started.</p></div>
+{% endif %}
+{% endblock %}

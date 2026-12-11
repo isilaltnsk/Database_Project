@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}New transaction{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>New transaction</h1>
+  {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% if accounts %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="account_id">Account</label>
+    <select id="account_id" name="account_id" required>
+      {% for a in accounts %}
+      <option value="{{ a.account_id }}" {{ 'selected' if values.get('account_id') == a.account_id|string }}>
+        {{ a.name }} ({{ a.type }}) &mdash; {{ '%.2f' % a.balance }}
+      </option>
+      {% endfor %}
+    </select>
+    <label for="type">Type</label>
+    <select id="type" name="type" required>
+      <option value="expense" {{ 'selected' if values.get('type') != 'income' }}>Expense</option>
+      <option value="income" {{ 'selected' if values.get('type') == 'income' }}>Income</option>
+    </select>
+    <label for="category_id">Category</label>
+    <select id="category_id" name="category_id" required>
+      {% for c in categories %}
+      <option value="{{ c.category_id }}" {{ 'selected' if values.get('category_id') == c.category_id|string }}>
+        {{ c.name }}{{ ' (custom)' if not c.is_default }}
+      </option>
+      {% endfor %}
+    </select>
+    <label for="amount">Amount</label>
+    <input id="amount" name="amount" type="number" step="0.01" min="0.01"
+           value="{{ values.get('amount', '') }}" required>
+    <label for="date">Date</label>
+    <input id="date" name="date" type="date"
+           value="{{ values.get('date', today) }}" required>
+    <label for="description">Description (optional)</label>
+    <input id="description" name="description" maxlength="255"
+           value="{{ values.get('description', '') }}">
+    <p><button type="submit">Save</button>
+       <a href="{{ url_for('transactions.list_transactions') }}">Cancel</a></p>
+  </form>
+  {% else %}
+  <p class="muted">You have no accounts yet. Create an account first on the
+  Accounts pages, then come back to record transactions.</p>
+  <p><a href="{{ url_for('transactions.list_transactions') }}">Back</a></p>
+  {% endif %}
+</div>
+{% endblock %}
