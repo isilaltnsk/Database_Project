@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit recurring payment' if item else 'New recurring payment' }}{% endblock %}
+{% block content %}
+<div class="card">
+  <h1>{{ 'Edit recurring payment' if item else 'New recurring payment' }}</h1>
+  {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% if accounts %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="name">Name</label>
+    <input id="name" name="name" maxlength="100"
+           value="{{ values.get('name', '') }}" required>
+    <label for="account_id">Account</label>
+    <select id="account_id" name="account_id" required>
+      {% for a in accounts %}
+      <option value="{{ a.account_id }}" {{ 'selected' if values.get('account_id') == a.account_id|string }}>
+        {{ a.name }} ({{ a.type }}) &mdash; {{ '%.2f' % a.balance }}
+      </option>
+      {% endfor %}
+    </select>
+    <label for="category_id">Category</label>
+    <select id="category_id" name="category_id" required>
+      {% for c in categories %}
+      <option value="{{ c.category_id }}" {{ 'selected' if values.get('category_id') == c.category_id|string }}>
+        {{ c.name }}{{ ' (custom)' if not c.is_default }}
+      </option>
+      {% endfor %}
+    </select>
+    <div class="form-row">
+      <div>
+        <label for="amount">Amount</label>
+        <input id="amount" name="amount" type="number" step="0.01" min="0.01"
+               value="{{ values.get('amount', '') }}" required>
+      </div>
+      <div>
+        <label for="frequency">Frequency</label>
+        <select id="frequency" name="frequency" required>
+          {% for f in frequencies %}
+          <option value="{{ f }}" {{ 'selected' if values.get('frequency', 'monthly') == f }}>
+            {{ f }}
+          </option>
+          {% endfor %}
+        </select>
+      </div>
+    </div>
+    <label for="next_date">Next date</label>
+    <input id="next_date" name="next_date" type="date"
+           value="{{ values.get('next_date', today) }}" required>
+    <div class="form-actions">
+      <button type="submit">Save</button>
+      <a href="{{ url_for('recurring.list_recurring') }}">Cancel</a>
+    </div>
+  </form>
+  {% else %}
+  <p class="muted">You have no accounts yet. Create an account first, then
+  come back to schedule recurring payments.</p>
+  <p><a href="{{ url_for('recurring.list_recurring') }}">Back</a></p>
+  {% endif %}
+</div>
+{% endblock %}

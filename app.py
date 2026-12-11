@@ -3,13 +3,17 @@ import importlib
 import os
 from pathlib import Path
 
+import click
 from flask import Flask, abort, jsonify, redirect, request
 
 import admin_users
 import auth
 import budgets
-import transactions
 import contributions
+import recurring
+import run_recurring_job
+import spending_limits
+import transactions
 from auth import admin_required, home_url
 from db import fetch_all
 
@@ -21,6 +25,8 @@ app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.register_blueprint(auth.bp)
 app.register_blueprint(budgets.bp)
 app.register_blueprint(contributions.bp)
+app.register_blueprint(spending_limits.bp)
+app.register_blueprint(recurring.bp)
 app.register_blueprint(admin_users.bp)
 app.register_blueprint(transactions.bp)
 
@@ -121,6 +127,23 @@ def query_params():
 def planned_query(name):
     """Run a planned query, e.g. /queries/q03_monthly_income_expense."""
     return jsonify(run_query_file(name, query_params()))
+
+
+@app.cli.command("run-recurring")
+@click.option("--dry-run", is_flag=True, help="Preview without committing.")
+@click.option("--catch-up", is_flag=True, help="Process missed periods.")
+def run_recurring_cli(dry_run, catch_up):
+    """Run the daily Q-07 recurring payments job (FR-07)."""
+    summary = run_recurring_job.process_due_payments(
+        dry_run=dry_run, catch_up=catch_up
+    )
+    mode = "Dry run" if summary["dry_run"] else "Committed"
+    click.echo(
+        f"{mode}: processed {summary['processed_payments']} payment(s) "
+        f"totaling {summary['total_amount']:.2f} across "
+        f"{summary['updated_accounts']} account(s) "
+        f"({summary['passes']} pass(es))."
+    )
 
 
 if __name__ == "__main__":
