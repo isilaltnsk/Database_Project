@@ -5,6 +5,7 @@
 -- Former members keep their rows (BudgetMembers.is_active = FALSE), so
 -- their contributions still count in the budget's history.
 -- Params: budget_id
+-- Used by: contributions page, /budgets/<id>/contributions (contributions.py)
 SELECT bm.user_id,
        u.username,
        bm.role,

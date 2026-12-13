@@ -5,6 +5,7 @@
 -- plus the whole budget's spending against its total limit.
 -- Spending = expense transactions linked to the budget (budget_id).
 -- Params: budget_id
+-- Used by: budget-vs-limit page, /budgets/<id>/limits (contributions.py)
 SELECT c.name                                         AS category,
        sl.max_amount                                  AS limit_amount,
        COALESCE(s.spent, 0)                           AS spent,
