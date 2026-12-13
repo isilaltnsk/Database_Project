@@ -7,6 +7,8 @@
 -- :psql_variables (set with \gset) stand in for them.
 -- "0 rows" in the comments means the rule refused the change; Flask shows
 -- that case as a form error (NFR-02).
+-- The Flask pages that run these statements are in contributions.py
+-- (contributions and member roles) and budgets.py (invite, remove, leave).
 BEGIN;
 
 -- ---------- Setup: two demo users and their shared budget ----------
