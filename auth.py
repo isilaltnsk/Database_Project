@@ -150,6 +150,7 @@ def login():
         )
         if user and check_password_hash(user["password_hash"], password):
             session.clear()  # new session after login (no fixation)
+            session.permanent = True  # expires after 2 hours (app.py)
             session["user_id"] = user["user_id"]
             g.user = fetch_one(  # needed by home_url() below
                 "SELECT user_id, username, email, role FROM Users "

@@ -1,6 +1,8 @@
-"""CommonCents - Flask application entry point (Milestone 3 skeleton)."""
+"""CommonCents - Flask application entry point."""
 import importlib
 import os
+import secrets
+from datetime import timedelta
 from pathlib import Path
 
 import click
@@ -18,8 +20,41 @@ from auth import admin_required, home_url
 from db import fetch_all
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-only-change-me")
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+# NFR-01: session and cookie security.
+# Without SECRET_KEY in .env a random key is used, so a known default key
+# can never be used to forge session cookies (sessions end on restart).
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY") or secrets.token_hex(32)
+if not os.getenv("SECRET_KEY"):
+    print("WARNING: SECRET_KEY is not set in .env - using a random key.")
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,   # JavaScript cannot read the cookie
+    SESSION_COOKIE_SAMESITE="Lax",  # not sent with cross-site POSTs
+    # only over HTTPS when deployed (COOKIE_SECURE=1); off for localhost
+    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1",
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=2),  # idle logout
+    MAX_CONTENT_LENGTH=1024 * 1024,  # reject request bodies over 1 MB
+)
+
+# Inline styles (progress bars) and the inline confirm() dialogs are the
+# only inline code; everything else must come from this server.
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
+       "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+       "frame-ancestors 'none'; form-action 'self'; base-uri 'self'")
+
+
+@app.after_request
+def security_headers(response):
+    """NFR-01: browser-side protections on every response."""
+    response.headers.setdefault("Content-Security-Policy", CSP)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    if request.endpoint and request.endpoint != "static":
+        # pages show personal financial data: never cache them
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 
 # Pages of each member live in their own module (blueprint).
 app.register_blueprint(auth.bp)
