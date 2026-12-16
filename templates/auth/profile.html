@@ -1,36 +1,63 @@
 {% extends "base.html" %}
 {% block title %}My profile{% endblock %}
 {% block content %}
+<div class="form-wrap">
+<div class="profile-head card">
+  <span class="avatar lg">{{ current_user.username[:1] | upper }}</span>
+  <div>
+    <h1>{{ current_user.username }}</h1>
+    <p class="muted">{{ current_user.email }} &middot; <span class="badge {{ 'manager' if current_user.role == 'Admin' }}">{{ current_user.role }}</span></p>
+  </div>
+</div>
+
 <div class="card">
-  <h1>My profile</h1>
-  {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <h2>Account details</h2>
+  {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
   <form method="post" class="stack">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label for="username">Username</label>
-    <input id="username" name="username" value="{{ values.username }}" required maxlength="50">
-    <label for="email">E-mail</label>
-    <input id="email" name="email" type="email" value="{{ values.email }}" required maxlength="100">
-    <label for="new_password">New password (leave empty to keep the current one)</label>
-    <input id="new_password" name="new_password" type="password" minlength="8">
-    <label for="confirm">Repeat new password</label>
-    <input id="confirm" name="confirm" type="password">
+    <div class="form-row">
+      <div>
+        <label for="username">Username</label>
+        <input id="username" name="username" value="{{ values.username }}" required maxlength="50">
+      </div>
+      <div>
+        <label for="email">E-mail</label>
+        <input id="email" name="email" type="email" value="{{ values.email }}" required maxlength="100">
+      </div>
+    </div>
+    <div class="form-row">
+      <div>
+        <label for="new_password">New password</label>
+        <input id="new_password" name="new_password" type="password" minlength="8" autocomplete="new-password">
+      </div>
+      <div>
+        <label for="confirm">Repeat new password</label>
+        <input id="confirm" name="confirm" type="password" autocomplete="new-password">
+      </div>
+    </div>
+    <p class="hint">Leave the new password empty to keep the current one.</p>
     <label for="password">Current password (required to save)</label>
-    <input id="password" name="password" type="password" required>
-    <p><button type="submit">Save changes</button></p>
+    <input id="password" name="password" type="password" required autocomplete="current-password">
+    <div class="form-actions"><button type="submit">Save changes</button></div>
   </form>
 </div>
+
 {% if current_user.role != 'Admin' %}
-<div class="card">
-  <h1>Close my account</h1>
-  <p>Your account is deactivated and you can no longer log in. Your past
-  records stay in the system.</p>
+<div class="card danger-zone">
+  <h2>Close my account</h2>
+  <p class="muted">Your account is deactivated and you can no longer log in. You also leave
+  all shared budgets. Your past records stay in the system.</p>
   <form method="post" action="{{ url_for('auth.close_account') }}" class="stack"
-        onsubmit="return confirm('Close your account?');">
+        data-confirm="Close your account? This cannot be undone from the app."
+        onsubmit="return confirm(this.dataset.confirm);">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="close_password">Current password</label>
-    <input id="close_password" name="password" type="password" required>
-    <p><button type="submit" class="danger">Close account</button></p>
+    <div class="input-row">
+      <input id="close_password" name="password" type="password" required autocomplete="current-password">
+      <button type="submit" class="danger">Close account</button>
+    </div>
   </form>
 </div>
 {% endif %}
+</div>
 {% endblock %}
