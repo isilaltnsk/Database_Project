@@ -2,44 +2,51 @@
 {% block title %}{{ budget.name }}{% endblock %}
 {% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='contributions.css') }}">{% endblock %}
 {% block content %}
-<h1>{{ budget.name }}</h1>
-{% include "contributions/_tabs.html" %}
-<div class="card">
-  <p>Owner: <strong>{{ budget.owner_name }}</strong><br>
-  Total limit: <strong>{{ '%.2f' % budget.total_limit }}</strong><br>
-  Period: {{ budget.start_date }} to {{ budget.end_date }}<br>
-  My role: {{ budget.my_role }}</p>
-  <div class="actions">
+<div class="page-head">
+  <div><p class="eyebrow"><a href="{{ url_for('budgets.list_budgets') }}">Shared budgets</a></p><h1>{{ budget.name }}</h1></div>
+  <div class="head-actions">
     {% if budget.my_role == 'Budget Manager' %}
-      <a class="button" href="{{ url_for('budgets.edit_budget', budget_id=budget.budget_id) }}">Edit</a>
+      <a class="button button-outline" href="{{ url_for('budgets.edit_budget', budget_id=budget.budget_id) }}">Edit</a>
     {% endif %}
     {% if budget.owner_id == current_user.user_id %}
       <form method="post" action="{{ url_for('budgets.delete_budget', budget_id=budget.budget_id) }}" class="inline"
-            onsubmit="return confirm('Delete this budget with its members, limits and contributions?');">
+            data-confirm="Delete this budget with its members, limits and contributions?"
+            onsubmit="return confirm(this.dataset.confirm);">
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <button type="submit" class="danger">Delete budget</button>
       </form>
     {% endif %}
-    <a href="{{ url_for('budgets.list_budgets') }}">Back to my budgets</a>
   </div>
 </div>
+{% include "contributions/_tabs.html" %}
 
-<h1>Members</h1>
+<div class="stats">
+  <div class="stat"><div class="label">Total limit</div><div class="value">{{ '%.2f' % budget.total_limit }}</div></div>
+  <div class="stat"><div class="label">Period</div><div class="value small">{{ budget.start_date }} &rarr; {{ budget.end_date }}</div></div>
+  <div class="stat"><div class="label">Owner</div><div class="value small">{{ budget.owner_name }}</div></div>
+  <div class="stat"><div class="label">My role</div><div class="value small">{{ budget.my_role }}</div></div>
+</div>
+
+<h2>Members <span class="badge">{{ members | length }}</span></h2>
 <table class="stack">
-  <thead><tr><th>Username</th><th>Role</th><th>Joined</th><th></th></tr></thead>
+  <thead><tr><th>Member</th><th>Role</th><th>Joined</th><th></th></tr></thead>
   <tbody>
   {% for m in members %}
     <tr>
-      <td data-label="Username">{{ m.username }}{% if m.user_id == budget.owner_id %} <span class="badge">owner</span>{% endif %}</td>
-      <td data-label="Role">{{ m.role }}</td>
+      <td data-label="Member"><span class="who"><span class="avatar">{{ m.username[:1] | upper }}</span>{{ m.username }}</span>
+        {% if m.user_id == budget.owner_id %} <span class="badge">owner</span>{% endif %}
+        {% if m.user_id == current_user.user_id %} <span class="badge on">you</span>{% endif %}</td>
+      <td data-label="Role"><span class="badge {{ 'manager' if m.role == 'Budget Manager' }}">{{ m.role }}</span></td>
       <td data-label="Joined">{{ m.joined_at.strftime('%Y-%m-%d') }}</td>
-      <td data-label="">
+      <td data-label="" class="row-actions">
         {% if m.user_id != budget.owner_id and (budget.my_role == 'Budget Manager' or m.user_id == current_user.user_id) %}
+        {% set leaving = m.user_id == current_user.user_id %}
         <form method="post" class="inline"
               action="{{ url_for('budgets.remove_member', budget_id=budget.budget_id, user_id=m.user_id) }}"
-              onsubmit="return confirm('Continue?');">
+              data-confirm="{{ 'Leave this budget?' if leaving else 'Remove ' ~ m.username ~ ' from this budget?' }}"
+              onsubmit="return confirm(this.dataset.confirm);">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="link">{{ 'Leave' if m.user_id == current_user.user_id else 'Remove' }}</button>
+          <button type="submit" class="link">{{ 'Leave' if leaving else 'Remove' }}</button>
         </form>
         {% endif %}
       </td>
@@ -50,12 +57,15 @@
 
 {% if budget.my_role == 'Budget Manager' %}
 <div class="card">
-  <h1>Invite a member</h1>
+  <h2>Invite a member</h2>
   <form method="post" action="{{ url_for('budgets.invite_member', budget_id=budget.budget_id) }}" class="stack">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="who">Username or e-mail</label>
-    <input id="who" name="who" required>
-    <p><button type="submit">Invite</button></p>
+    <div class="input-row">
+      <input id="who" name="who" required placeholder="e.g. ayse.celik">
+      <button type="submit">Invite</button>
+    </div>
+    <p class="hint">The new member joins as Regular. You can change roles on the Contributions page.</p>
   </form>
 </div>
 {% endif %}
