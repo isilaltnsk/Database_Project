@@ -2,12 +2,16 @@
     python populate.py                  # load into the database (.env)
     python populate.py --scale 10       # ~10x data for the NFR-05 test
     python populate.py --sql-out data.sql   # write INSERTs, no DB needed
+    python populate.py --today 2026-12-22   # data relative to a fixed day
 
 Rows are generated in dependency order (Users -> Categories -> Accounts ->
 SharedBudgets -> BudgetMembers -> SpendingLimits -> Transactions ->
 Contributions -> FinancialGoals -> RecurringPayments),
 so every foreign key points to an existing row.
-The random seed is fixed: runs are repeatable.
+The random seed is fixed: runs on the same day (or with the same --today)
+are repeatable. Dates are relative to today, so budgets and recurring
+payments are current on the demo day.
+The Admin account gets no accounts, transactions or recurring payments.
 All sample users share the demo password "Password123!".
 Names, dates and amounts come from the Faker library (fixed seed).
 """
@@ -20,8 +24,15 @@ from decimal import Decimal
 from faker import Faker
 from werkzeug.security import generate_password_hash
 
-TODAY = date(2026, 11, 30)
+TODAY = date.today()
 START = TODAY - timedelta(days=365)
+
+
+def set_today(day):
+    """Generate the data relative to another day (--today)."""
+    global TODAY, START
+    TODAY, START = day, day - timedelta(days=365)
+
 # creates random Turkish names
 FAKE = Faker("tr_TR")
 
@@ -71,7 +82,7 @@ COLUMNS = {
                     "amount, date, type, description, created_at",
     "Contributions": "contribution_id, budget_id, user_id, amount, date",
     "FinancialGoals": "goal_id, user_id, account_id, name, target_amount, "
-                      "current_amount, deadline",
+                      "deadline",
     "RecurringPayments": "recurring_id, account_id, category_id, name, "
                          "amount, frequency, next_date",
 }
@@ -158,7 +169,7 @@ def generate(scale=1):
     # ---- Accounts: 2-4 per user (opening balance; final balance later) ---
     acc_owner, acc_type, opening, user_accs = {}, {}, {}, {}
     acc_id = 0
-    for uid in names:
+    for uid in regular:  # the Admin has no personal accounts
         plan = [("Main Checking", "bank", (500, 5000)),
                 ("Wallet", "cash", (1500, 4000))]
         # lets make %80 of the users have a saving account
@@ -180,8 +191,10 @@ def generate(scale=1):
     members, budget_span = {}, {}
     for b in range(1, 10 * scale + 1):
         owner = random.choice(active_regular)
-        start = rand_date(START, START + timedelta(days=120))
-        end = start + timedelta(days=random.choice([180, 270, 364]))
+        # most budgets are still running on the demo day, some are over
+        start = rand_date(START + timedelta(days=60),
+                          TODAY - timedelta(days=60))
+        end = start + timedelta(days=random.choice([240, 364, 364, 450]))
         budget_span[b] = (start, end)
         # add a name and a random money generated
         rows["SharedBudgets"].append(
@@ -224,7 +237,7 @@ def generate(scale=1):
     # perform random transactions using their possibility weights and
     # their amounts of money
     weights = [EXPENSE_WEIGHT.get(cat_name[c], 3) for c in expense_defaults]
-    for uid in names:
+    for uid in regular:
         first_day = reg[uid]
         last_day = TODAY - timedelta(days=7) if active[uid] \
             else TODAY - timedelta(days=90)
@@ -296,22 +309,26 @@ def generate(scale=1):
                      rand_date(s, min(e, TODAY))))
 
     # ---- FinancialGoals (1:1 with a savings account of the same owner)----
+    # The saved amount is not stored: it is the balance of the linked
+    # savings account, so the target is set relative to that balance
+    # (about 10% of the goals are already reached).
     goal_id = 0
     for acc in sorted(acc_owner):
         if acc_type[acc] == "savings" and random.random() < 0.7:
             goal_id += 1
-            target = money(1500, 20000)
+            ratio = random.uniform(0.6, 0.95) if random.random() < 0.1 \
+                else random.uniform(1.1, 4.0)
+            target = max((balance[acc] * Decimal(str(ratio))
+                          ).quantize(Decimal("0.01")), Decimal("500.00"))
             rows["FinancialGoals"].append(
                 (goal_id, acc_owner[acc], acc,
                  GOAL_NAMES[goal_id % len(GOAL_NAMES)], target,
-                 (target * Decimal(str(random.uniform(.05, .95)))
-                  ).quantize(Decimal("0.01")),
                  rand_date(TODAY + timedelta(days=30),
                            TODAY + timedelta(days=600))))
 
     # ---- RecurringPayments (next_date close to today)----
     rec_id = 0
-    for uid in names:
+    for uid in regular:
         count = random.choices([0, 1, 2, 3], [1, 4, 3, 2])[0]
         for label, cat, lo, hi, freq in random.sample(RECURRING, count):
             rec_id += 1
@@ -375,7 +392,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--scale", type=int, default=1)
     parser.add_argument("--sql-out", help="write INSERT statements to file")
+    parser.add_argument("--today", type=date.fromisoformat,
+                        help="generate the data relative to this day "
+                             "(YYYY-MM-DD, default: today)")
     args = parser.parse_args()
+    if args.today:
+        set_today(args.today)
     rows = generate(args.scale)
     if args.sql_out:
         write_sql(rows, args.sql_out)
