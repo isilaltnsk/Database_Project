@@ -163,6 +163,14 @@ def discover_fixtures():
     )
     assert custom_cat is not None, "Expected a non-default custom category."
 
+    salary_cat = fetch_one(
+        "SELECT category_id, name FROM Categories "
+        "WHERE is_default AND name = 'Salary' LIMIT 1"
+    )
+    assert salary_cat is not None, (
+        "Expected income default category 'Salary'."
+    )
+
     regular_account = fetch_one(
         "SELECT account_id, name FROM Accounts "
         "WHERE user_id = %(user_id)s ORDER BY account_id LIMIT 1",
@@ -187,6 +195,7 @@ def discover_fixtures():
         "non_member": non_member,
         "admin": admin,
         "custom_cat": custom_cat,
+        "salary_cat": salary_cat,
         "regular_account": regular_account,
         "usable_cat": usable_cat,
     }
@@ -195,6 +204,25 @@ def discover_fixtures():
 def pass_line(name):
     """Print standardized PASS line."""
     print(f"[PASS] {name}")
+
+
+def assert_security_headers(resp, label):
+    """Assert NFR-01 security headers are present on an HTML response."""
+    assert resp.headers.get("Content-Security-Policy"), (
+        f"{label}: missing Content-Security-Policy"
+    )
+    assert resp.headers.get("X-Content-Type-Options") == "nosniff", (
+        f"{label}: expected X-Content-Type-Options: nosniff"
+    )
+    assert resp.headers.get("X-Frame-Options") == "DENY", (
+        f"{label}: expected X-Frame-Options: DENY"
+    )
+    assert resp.headers.get("Referrer-Policy") == "same-origin", (
+        f"{label}: expected Referrer-Policy: same-origin"
+    )
+    assert "no-store" in resp.headers.get("Cache-Control", ""), (
+        f"{label}: expected Cache-Control: no-store"
+    )
 
 
 def test_auth_and_csrf(fx):
@@ -239,6 +267,16 @@ def test_auth_and_csrf(fx):
     )
     assert run_resp.status_code == 403
     pass_line("Auth: regular user blocked (403) from admin recurring job")
+
+    lim_resp = reg_client.get(lim_url)
+    assert lim_resp.status_code == 200
+    assert_security_headers(lim_resp, lim_url)
+    rec_resp = reg_client.get("/recurring/")
+    assert rec_resp.status_code == 200
+    assert_security_headers(rec_resp, "/recurring/")
+    pass_line(
+        "NFR-01: security headers verified on spending-limits and /recurring/"
+    )
 
 
 def test_spending_limits_and_q08(fx):
@@ -310,6 +348,27 @@ def test_spending_limits_and_q08(fx):
     assert "default categories" in bad_cat.get_data(as_text=True)
     pass_line("FR-08: non-default custom category blocked with 400")
 
+    salary_id = fx["salary_cat"]["category_id"]
+    income_cat_resp = mgr_client.post(
+        f"/budgets/{budget_id}/spending-limits",
+        data={
+            "csrf_token": mgr_csrf,
+            "category_id": str(salary_id),
+            "max_amount": "500.00",
+        },
+    )
+    assert income_cat_resp.status_code == 400
+    assert "expense default categories" in income_cat_resp.get_data(
+        as_text=True
+    )
+    salary_row = fetch_one(
+        "SELECT limit_id FROM SpendingLimits "
+        "WHERE budget_id = %(budget_id)s AND category_id = %(category_id)s",
+        {"budget_id": budget_id, "category_id": salary_id},
+    )
+    assert salary_row is None, "Income category limit must not be inserted."
+    pass_line("FR-08: income default category 'Salary' blocked with 400")
+
     create_ok = mgr_client.post(
         f"/budgets/{budget_id}/spending-limits",
         data={
@@ -350,6 +409,20 @@ def test_spending_limits_and_q08(fx):
     edit_url = f"/budgets/{budget_id}/spending-limits/{limit_id}/edit"
     edit_get = mgr_client.get(edit_url)
     assert edit_get.status_code == 200
+    bad_edit = mgr_client.post(
+        edit_url,
+        data={"csrf_token": mgr_csrf, "max_amount": "-10"},
+        follow_redirects=False,
+    )
+    assert bad_edit.status_code == 400
+    assert "positive value" in bad_edit.get_data(as_text=True)
+    unchanged = fetch_one(
+        "SELECT max_amount FROM SpendingLimits WHERE limit_id = %(lid)s",
+        {"lid": limit_id},
+    )
+    assert unchanged["max_amount"] == Decimal("250.00")
+    pass_line("FR-08: invalid edit_limit POST returns 400 and preserves DB")
+
     edit_post = mgr_client.post(
         f"/budgets/{budget_id}/spending-limits/{limit_id}/edit",
         data={"csrf_token": mgr_csrf, "max_amount": "375.50"},
@@ -408,7 +481,7 @@ def test_recurring_payments_crud(fx):
             "next_date": future_date,
         },
     )
-    assert bad_freq.status_code in (200, 400)
+    assert bad_freq.status_code == 400
     assert "Frequency must be" in bad_freq.get_data(as_text=True)
 
     bad_amt = owner_client.post(
@@ -423,9 +496,9 @@ def test_recurring_payments_crud(fx):
             "next_date": future_date,
         },
     )
-    assert bad_amt.status_code in (200, 400)
+    assert bad_amt.status_code == 400
     assert "positive value" in bad_amt.get_data(as_text=True)
-    pass_line("FR-07: invalid frequency and non-positive amount rejected")
+    pass_line("FR-07: invalid new_recurring POST returns 400")
 
     create_resp = owner_client.post(
         "/recurring/new",
@@ -458,6 +531,23 @@ def test_recurring_payments_crud(fx):
     updated_name = "Test Semih M3 Updated"
 
     assert owner_client.get(f"/recurring/{rec_id}/edit").status_code == 200
+    bad_edit_rec = owner_client.post(
+        f"/recurring/{rec_id}/edit",
+        data={
+            "csrf_token": owner_csrf,
+            "name": updated_name,
+            "account_id": str(acc_id),
+            "category_id": str(cat_id),
+            "amount": "-15.00",
+            "frequency": "weekly",
+            "next_date": updated_date,
+        },
+        follow_redirects=False,
+    )
+    assert bad_edit_rec.status_code == 400
+    assert "positive value" in bad_edit_rec.get_data(as_text=True)
+    pass_line("FR-07: invalid edit_recurring POST returns 400")
+
     edit_resp = owner_client.post(
         f"/recurring/{rec_id}/edit",
         data={

@@ -16,6 +16,7 @@ from db import execute, fetch_all, fetch_one, read_query
 bp = Blueprint("spending_limits", __name__, url_prefix="/budgets")
 
 MAX_LIMIT = Decimal("9999999999.99")
+INCOME_DEFAULT_NAMES = ("Salary", "Freelance", "Gifts")
 
 LIMITS_SQL = (
     "SELECT sl.limit_id,"
@@ -46,6 +47,7 @@ AVAILABLE_CATEGORIES_SQL = (
     "SELECT category_id, name "
     "FROM Categories c "
     "WHERE c.is_default "
+    "AND c.name NOT IN ('Salary', 'Freelance', 'Gifts') "
     "AND NOT EXISTS ("
     " SELECT 1 FROM SpendingLimits sl"
     " WHERE sl.budget_id = %(budget_id)s AND sl.category_id = c.category_id"
@@ -62,7 +64,8 @@ CREATE_LIMIT_SQL = (
     " AND bm.user_id = %(user_id)s"
     " AND bm.role = 'Budget Manager'"
     " AND bm.is_active"
-    " AND c.is_default "
+    " AND c.is_default"
+    " AND c.name NOT IN ('Salary', 'Freelance', 'Gifts') "
     "RETURNING limit_id"
 )
 
@@ -200,7 +203,7 @@ def create_limit(budget_id):
                     url_for("spending_limits.list_limits", budget_id=budget_id)
                 )
             errors.append(
-                "Only existing default categories can have spending limits."
+                "Only expense default categories can have spending limits."
             )
 
     return render_limits_page(budget, values=values, errors=errors, status=400)
@@ -253,12 +256,16 @@ def edit_limit(budget_id, limit_id):
                     )
                 abort(404)
 
-    return render_template(
-        "limits/edit.html",
-        budget=budget,
-        limit=limit,
-        values=values,
-        errors=errors,
+    status = 400 if (request.method == "POST" and errors) else 200
+    return (
+        render_template(
+            "limits/edit.html",
+            budget=budget,
+            limit=limit,
+            values=values,
+            errors=errors,
+        ),
+        status,
     )
 
 
