@@ -183,15 +183,19 @@ def new_recurring():
                     flash("Recurring payment scheduled.", "success")
                     return redirect(url_for("recurring.list_recurring"))
                 errors.append("That account or category is not available.")
-    return render_template(
-        "recurring/form.html",
-        item=None,
-        accounts=accounts,
-        categories=categories,
-        frequencies=FREQUENCIES,
-        values=values,
-        errors=errors,
-        today=date.today().isoformat(),
+    status = 400 if (request.method == "POST" and errors) else 200
+    return (
+        render_template(
+            "recurring/form.html",
+            item=None,
+            accounts=accounts,
+            categories=categories,
+            frequencies=FREQUENCIES,
+            values=values,
+            errors=errors,
+            today=date.today().isoformat(),
+        ),
+        status,
     )
 
 
@@ -249,15 +253,19 @@ def edit_recurring(recurring_id):
                     return redirect(url_for("recurring.list_recurring"))
                 errors.append("That account or category is not available.")
 
-    return render_template(
-        "recurring/form.html",
-        item=item,
-        accounts=accounts,
-        categories=categories,
-        frequencies=FREQUENCIES,
-        values=values,
-        errors=errors,
-        today=date.today().isoformat(),
+    status = 400 if (request.method == "POST" and errors) else 200
+    return (
+        render_template(
+            "recurring/form.html",
+            item=item,
+            accounts=accounts,
+            categories=categories,
+            frequencies=FREQUENCIES,
+            values=values,
+            errors=errors,
+            today=date.today().isoformat(),
+        ),
+        status,
     )
 
 
