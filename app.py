@@ -2,7 +2,7 @@
 import importlib
 import os
 import secrets
-from datetime import timedelta
+from datetime import date, timedelta
 from pathlib import Path
 
 import click
@@ -82,14 +82,23 @@ def page_flags():
 
 
 QUERY_DIR = Path(__file__).parent / "queries"
+# Read-only queries that /queries/<name> may run (allowlist, no paths).
+# Q-07 changes data, so it only runs from the Admin job page or the CLI.
+READ_QUERIES = {p.stem for p in QUERY_DIR.glob("q*.sql")} - {
+    "q07_due_recurring_payments"}
+
+
+def clamp(value, low, high):
+    """Keep a number from the URL inside a safe range (no HTTP 500)."""
+    return min(max(value, low), high)
 
 
 def run_query_file(name, params):
     """Execute one planned complex query (queries/<name>.sql) via Flask."""
-    path = QUERY_DIR / f"{name}.sql"
-    if not path.is_file():
+    if name not in READ_QUERIES:
         abort(404)
-    return fetch_all(path.read_text(encoding="utf-8"), params)
+    return fetch_all((QUERY_DIR / f"{name}.sql").read_text(encoding="utf-8"),
+                     params)
 
 
 @app.route("/")
@@ -111,7 +120,7 @@ def db_check():
 @admin_required
 def users():
     """Raw SQL #2: list active users (parametrized, paginated)."""
-    limit = request.args.get("limit", 10, type=int)
+    limit = clamp(request.args.get("limit", 10, type=int), 1, 200)
     rows = fetch_all(
         "SELECT user_id, username, email, role FROM Users "
         "WHERE is_active = %(active)s ORDER BY user_id LIMIT %(limit)s",
@@ -139,17 +148,25 @@ def stats():
     return jsonify(fetch_all(sql))
 
 
+def url_date(name, default):
+    """A YYYY-MM-DD date from the URL; an invalid value uses the default."""
+    try:
+        return date.fromisoformat(request.args.get(name, ""))
+    except ValueError:
+        return default
+
+
 def query_params():
     """Collect the parameters the planned queries use (from the URL)."""
     args = request.args
     return {
         "user_id": args.get("user_id", 2, type=int),
         "budget_id": args.get("budget_id", 1, type=int),
-        "date_from": args.get("date_from", "2026-01-01"),
-        "date_to": args.get("date_to", "2026-12-31"),
-        "min_tx": args.get("min_tx", 0, type=int),
-        "limit": args.get("limit", 20, type=int),
-        "offset": args.get("offset", 0, type=int),
+        "date_from": url_date("date_from", date(date.today().year, 1, 1)),
+        "date_to": url_date("date_to", date.today()),
+        "min_tx": clamp(args.get("min_tx", 0, type=int), 0, 10_000_000),
+        "limit": clamp(args.get("limit", 20, type=int), 1, 200),
+        "offset": clamp(args.get("offset", 0, type=int), 0, 1_000_000),
         "filter_user_id": args.get("filter_user_id", type=int),
         "category_id": args.get("category_id", type=int),
         "min_amount": args.get("min_amount", type=float),
@@ -182,4 +199,5 @@ def run_recurring_cli(dry_run, catch_up):
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    # the interactive debugger only when asked for (FLASK_DEBUG=1 in .env)
+    app.run(debug=os.getenv("FLASK_DEBUG") == "1")
