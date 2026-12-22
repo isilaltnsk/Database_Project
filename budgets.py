@@ -131,6 +131,16 @@ def show_budget(budget_id):
                            members=members)
 
 
+# First and last date of the budget's expenses and contributions; the
+# edit form shows them when a new period would leave records outside it.
+RECORD_SPAN = (
+    "SELECT MIN(d) AS first_date, MAX(d) AS last_date FROM ("
+    "SELECT date AS d FROM Transactions WHERE budget_id = %(budget_id)s "
+    "UNION ALL "
+    "SELECT date FROM Contributions WHERE budget_id = %(budget_id)s) x"
+)
+
+
 @bp.route("/<int:budget_id>/edit", methods=["GET", "POST"])
 def edit_budget(budget_id):
     budget = load_managed_budget(budget_id)
@@ -143,19 +153,38 @@ def edit_budget(budget_id):
         values, errors = parse_budget_form(request.form)
         if not errors:
             try:
-                execute(
-                    "UPDATE SharedBudgets SET name = %(name)s, "
-                    "total_limit = %(total_limit)s, "
+                # The new period must still contain every expense and
+                # contribution of the budget; otherwise 0 rows change.
+                saved = execute(
+                    "UPDATE SharedBudgets b "
+                    "SET name = %(name)s, total_limit = %(total_limit)s, "
                     "start_date = %(start_date)s, end_date = %(end_date)s "
-                    "WHERE budget_id = %(budget_id)s",
+                    "WHERE b.budget_id = %(budget_id)s "
+                    "AND NOT EXISTS (SELECT 1 FROM Transactions t "
+                    "WHERE t.budget_id = b.budget_id "
+                    "AND t.date NOT BETWEEN %(start_date)s "
+                    "AND %(end_date)s) "
+                    "AND NOT EXISTS (SELECT 1 FROM Contributions c "
+                    "WHERE c.budget_id = b.budget_id "
+                    "AND c.date NOT BETWEEN %(start_date)s "
+                    "AND %(end_date)s) "
+                    "RETURNING b.budget_id",
                     dict(values, budget_id=budget_id),
                 )
             except psycopg2.errors.CheckViolation:
                 errors.append("The database rejected these values.")
             else:
-                flash("Budget updated.", "success")
-                return redirect(url_for("budgets.show_budget",
-                                        budget_id=budget_id))
+                if saved:
+                    flash("Budget updated.", "success")
+                    return redirect(url_for("budgets.show_budget",
+                                            budget_id=budget_id))
+                span = fetch_one(RECORD_SPAN, {"budget_id": budget_id})
+                if span["first_date"] is None:  # budget deleted meanwhile
+                    abort(404)
+                errors.append(
+                    "The new period must include all expenses and "
+                    "contributions of this budget (from %s to %s)."
+                    % (span["first_date"], span["last_date"]))
     return render_template("budgets/form.html", values=values, errors=errors,
                            budget=budget)
 
