@@ -52,7 +52,7 @@ def safe_next(target):
 def home_url():
     if g.user and g.user["role"] == "Admin":
         return url_for("admin_users.users_page")
-    return url_for("budgets.list_budgets")
+    return url_for("dashboard.home")
 
 
 @bp.before_app_request

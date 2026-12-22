@@ -12,6 +12,7 @@ import admin_users
 import auth
 import budgets
 import contributions
+import dashboard
 import recurring
 import run_recurring_job
 import spending_limits
@@ -58,6 +59,7 @@ def security_headers(response):
 
 # Pages of each member live in their own module (blueprint).
 app.register_blueprint(auth.bp)
+app.register_blueprint(dashboard.bp)
 app.register_blueprint(budgets.bp)
 app.register_blueprint(contributions.bp)
 app.register_blueprint(spending_limits.bp)
@@ -78,7 +80,8 @@ for _name in OPTIONAL_PAGES:
 
 @app.context_processor
 def page_flags():
-    return {"has_accounts": "accounts" in app.blueprints}
+    return {"has_accounts": "accounts" in app.blueprints,
+            "blueprints": app.blueprints}
 
 
 QUERY_DIR = Path(__file__).parent / "queries"

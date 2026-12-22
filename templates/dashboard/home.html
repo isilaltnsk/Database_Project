@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">{{ today.strftime('%d %B %Y') }}</p><h1>Hello, {{ current_user.username }}</h1></div>
+  <a class="button" href="{{ url_for('transactions.new_transaction') }}">+ New transaction</a>
+</div>
+
+<div class="stats">
+  <div class="stat"><div class="label">Total balance</div>
+    <div class="value">{{ '%.2f' % totals.balance }}</div>
+    <div class="sub">{{ totals.accounts }} account{{ '' if totals.accounts == 1 else 's' }}</div></div>
+  <div class="stat"><div class="label">Income · last {{ last_days }} days</div>
+    <div class="value pos">{{ '%.2f' % recent.income }}</div></div>
+  <div class="stat"><div class="label">Expense · last {{ last_days }} days</div>
+    <div class="value neg">{{ '%.2f' % recent.expense }}</div></div>
+  <div class="stat"><div class="label">Net · last {{ last_days }} days</div>
+    {% set net = recent.income - recent.expense %}
+    <div class="value {{ 'pos' if net >= 0 else 'neg' }}">{{ '%+.2f' % net }}</div>
+    <div class="sub">{{ recent.transactions }} transaction{{ '' if recent.transactions == 1 else 's' }}</div></div>
+</div>
+
+<div class="dash-grid">
+  <section class="card dash-wide">
+    <div class="card-head"><h2>Income vs expense (Q-03)</h2><a href="{{ url_for('transactions.reports') }}">Reports &rarr;</a></div>
+    {% if trend %}
+    <div class="trend">
+      {% for m in trend %}
+      <div class="trend-col" title="{{ m.month }}: income {{ '%.2f' % m.income }}, expense {{ '%.2f' % m.expense }}">
+        <div class="trend-bars">
+          <span class="in" style="height: {{ (m.income * 100 / top) | round(1) }}%"></span>
+          <span class="out" style="height: {{ (m.expense * 100 / top) | round(1) }}%"></span>
+        </div>
+        <div class="trend-label">{{ m.month[5:] }}/{{ m.month[2:4] }}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="legend"><span class="key in"></span>Income <span class="key out"></span>Expense</p>
+    {% else %}<p class="muted">No transactions in the last months.</p>{% endif %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Top spending · {{ last_days }} days (Q-04)</h2></div>
+    {% for c in categories %}
+    <div class="row-meter">
+      <div class="used-line"><span>{{ c.category }}</span><span>{{ '%.2f' % c.total_spent }}</span></div>
+      <div class="bar"><span style="width: {{ c.share_percent }}%"></span></div>
+    </div>
+    {% else %}<p class="muted">No expenses in the last {{ last_days }} days.</p>{% endfor %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Shared budgets (Q-01)</h2><a href="{{ url_for('budgets.list_budgets') }}">All &rarr;</a></div>
+    {% for b in budgets %}
+    <div class="row-meter">
+      <div class="used-line"><a href="{{ url_for('budgets.show_budget', budget_id=b.budget_id) }}">{{ b.name }}</a><span>{{ b.used_percent }}%</span></div>
+      <div class="bar {{ 'over' if b.used_percent > 100 else ('warn' if b.used_percent > 80) }}"><span style="width: {{ [b.used_percent, 100] | min }}%"></span></div>
+    </div>
+    {% else %}<p class="muted">You are not in a shared budget yet.</p>{% endfor %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Savings goals (Q-05)</h2></div>
+    {% for gl in goals %}
+    <div class="row-meter">
+      <div class="used-line"><span>{{ gl.goal_name }}</span><span>{{ gl.progress_percentage }}%</span></div>
+      <div class="bar"><span style="width: {{ [gl.progress_percentage, 100] | min }}%"></span></div>
+      <p class="hint">{{ '%.2f' % gl.saved_amount }} of {{ '%.2f' % gl.target_amount }} · {{ gl.goal_status }}{% if gl.days_left %} · {{ gl.days_left }} days left{% endif %}</p>
+    </div>
+    {% else %}<p class="muted">No savings goals yet.</p>{% endfor %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Upcoming payments · {{ upcoming_days }} days</h2><a href="{{ url_for('recurring.list_recurring') }}">All &rarr;</a></div>
+    {% for p in upcoming %}
+    <div class="list-row"><span>{{ p.name }}<br><small class="muted">{{ p.next_date }} · {{ p.account }}</small></span><b>{{ '%.2f' % p.amount }}</b></div>
+    {% else %}<p class="muted">Nothing due in the next {{ upcoming_days }} days.</p>{% endfor %}
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Accounts</h2>{% if has_accounts %}<a href="{{ url_for('accounts.list_accounts') }}">All &rarr;</a>{% endif %}</div>
+    {% for a in accounts %}
+    <div class="list-row"><span>{{ a.name }}<br><small class="muted">{{ a.type | replace('_', ' ') }}</small></span><b class="{{ 'neg' if a.balance < 0 }}">{{ '%.2f' % a.balance }}</b></div>
+    {% else %}<p class="muted">No accounts yet.</p>{% endfor %}
+  </section>
+
+  <section class="card dash-wide">
+    <div class="card-head"><h2>Latest transactions</h2><a href="{{ url_for('transactions.list_transactions') }}">All &rarr;</a></div>
+    {% for t in latest %}
+    <div class="list-row"><span>{{ t.description or t.category }}<br><small class="muted">{{ t.date }} · {{ t.category }} · {{ t.account }}</small></span>
+      <b class="{{ 'pos' if t.type == 'income' else 'neg' }}">{{ '+' if t.type == 'income' else '-' }}{{ '%.2f' % t.amount }}</b></div>
+    {% else %}<p class="muted">No transactions yet.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}
