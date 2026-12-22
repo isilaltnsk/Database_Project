@@ -1,0 +1,28 @@
+/* Filter form of the admin transaction monitor (Q-06). */
+.monitor-filter {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: .75rem;
+  align-items: end;
+}
+
+.monitor-filter label {
+  display: block;
+  margin-bottom: .3rem;
+  font-weight: 600;
+}
+
+.monitor-filter input,
+.monitor-filter select {
+  width: 100%;
+  min-width: 0;
+  padding: .6rem .8rem;
+  border: 1px solid #b8c4d6;
+  border-radius: 10px;
+  background: #fff;
+  font: inherit;
+}
+
+.monitor-date {
+  white-space: nowrap;
+}

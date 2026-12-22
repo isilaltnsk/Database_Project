@@ -1,0 +1,4 @@
+<div class="actions">
+  <a class="button {{ 'button-outline' if request.endpoint != 'admin_monitor.transactions_page' }}" href="{{ url_for('admin_monitor.transactions_page') }}">Transactions</a>
+  <a class="button {{ 'button-outline' if request.endpoint != 'admin_monitor.categories_page' }}" href="{{ url_for('admin_monitor.categories_page') }}">Default categories</a>
+</div>

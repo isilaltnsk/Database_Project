@@ -1,3 +1,10 @@
+-- Q-06 Admin transaction monitor (owner: Ahmet Selim Sahinturk)
+-- Read-only list of all transactions with owner, account, category and
+-- shared-budget name (five-table JOIN; LEFT JOIN because personal
+-- transactions have no budget). Newest first, paged with LIMIT/OFFSET.
+-- Every filter is optional: a NULL parameter switches that filter off.
+-- Params: date_from, date_to, filter_user_id, category_id, min_amount,
+--         max_amount (NULL = no filter), limit, offset
 SELECT
     t.transaction_id,
     u.user_id,
