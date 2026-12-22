@@ -9,11 +9,12 @@ CommonCents is a web application (Flask + PostgreSQL, raw SQL only) for managing
 
 | Member | Role in the team | Tables | Functional req. | Non-functional req. |
 |---|---|---|---|---|
-| Işıl Altınışık (team leader) | Team Lead & Auth/Security Owner | Users, SharedBudgets | FR-01, FR-04 | NFR-01 |
-| Mehmet Arda Öncel | Core Transactions & Query/Code Quality Lead | Transactions, Categories | FR-03, FR-05, FR-11 | NFR-04 |
+| Işıl Altınışık (team leader) | Team Lead, Auth/Security & Transactions Owner | Users, SharedBudgets, Transactions, Categories | FR-01, FR-03, FR-04, FR-05, FR-11 | NFR-01 |
 | Ahmet Selim Şahintürk | Database Architect & Performance/Reliability Owner | Accounts, FinancialGoals | FR-02, FR-06, FR-10 | NFR-03, NFR-06 |
-| Semih Tutuş | Spending Controls & Recurring Payments Lead | SpendingLimits, RecurringPayments | FR-07, FR-08 | NFR-05 |
+| Semih Tutuş | Spending Controls, Recurring Payments & Quality/Scale Lead | SpendingLimits, RecurringPayments | FR-07, FR-08 | NFR-04, NFR-05 |
 | Safa Oğuzhan Dişbudak | Shared Budget Collaboration & UX Lead | BudgetMembers, Contributions | FR-09, FR-12 | NFR-02 |
+
+> **Team update:** Mehmet Arda Öncel left the group before Milestone 4. His initial Milestone 2/3 artifacts (`crud/arda_transactions_categories.sql`, `queries/q03_monthly_income_expense.sql`, `queries/q04_spending_by_category.sql`) remain in the repository; the Milestone 4 completion of `FR-03`, `FR-05`, `FR-11` and `NFR-04` was taken over by Işıl Altınışık and Semih Tutuş.
 
 ## Features (scope)
 
@@ -102,11 +103,11 @@ Sample users share the demo password `Password123!`.
 
 ### Revision note
 
-The ER diagram in `docs/` was redrawn in Chen notation (entities, attributes, relationships with cardinalities) after Milestone 2; the relational schema was refined at the same time (soft deletion via `is_active`, `ON DELETE RESTRICT` on user and account references, composite FK for goal/account ownership). In Milestone 4 the derivable column `FinancialGoals.current_amount` was removed: a goal's saved amount is the balance of its linked savings account (Q-05). The final design is documented in the Milestone 4 report.
+The ER diagram in `docs/` was redrawn in Chen notation (entities, attributes, relationships with cardinalities) after Milestone 2; the relational schema was refined at the same time (soft deletion via `is_active`, `ON DELETE RESTRICT` on user and account references, composite FK for goal/account ownership). In Milestone 4 the derivable column `FinancialGoals.current_amount` was removed: a goal's saved amount is the balance of its linked savings account (Q-05, shown as a dashed derived attribute `saved_amount` in `docs/ER_Diagram.png`). The final design is documented in the Milestone 4 report.
 
 ## Team working rules
 
-- Every member works in this shared repository and commits **their own work with their own GitHub account**. The only exception: Mehmet Arda Öncel's remaining Milestone 4 tasks (shared-budget expenses, transaction editing and filters, category rename) were completed by Işıl Altınışık; this is stated in those commit messages and in the final report.
+- Every member works in this shared repository and commits **their own work with their own GitHub account**. The only exception: Mehmet Arda Öncel's remaining Milestone 4 tasks (shared-budget expenses, transaction editing and filters, category rename, and test/lint hardening) were completed by Işıl Altınışık and Semih Tutuş; this is stated in those commit messages and in the final report.
 - Commit at least once a week, with clear commit messages that describe the change.
 - All queries are written in raw SQL with parametrized inputs; the code must pass `flake8` with 0 errors.
 - Secrets (passwords, `.env` files) are never committed.

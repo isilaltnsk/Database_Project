@@ -32,6 +32,8 @@ bp = Blueprint("transactions", __name__)
 MAX_AMOUNT = Decimal("9999999999.99")  # NUMERIC(12,2) upper bound
 PAGE_SIZE = 20
 MAX_PAGE = 100000  # keeps OFFSET far below the BIGINT limit (no HTTP 500)
+FILTER_FIELDS = ("account_id", "category_id", "type", "budget_id",
+                 "date_from", "date_to")
 
 # A shared-budget expense is only valid when the user is an active member,
 # the date is inside the budget period, the type is expense and the
@@ -404,7 +406,8 @@ def list_transactions():
     )
     has_next = len(rows) > PAGE_SIZE
     accounts = user_accounts(user_id)
-    args = {k: v for k, v in request.args.items() if k != "page" and v}
+    args = {k: request.args.get(k, "") for k in FILTER_FIELDS
+            if request.args.get(k)}
     return render_template(
         "transactions/list.html", transactions=rows[:PAGE_SIZE],
         page=page, has_next=has_next, user_has_accounts=bool(accounts),
