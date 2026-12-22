@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+{% block title %}{{ budget.name }} – expenses{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='contributions.css') }}">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow"><a href="{{ url_for('budgets.list_budgets') }}">Shared budgets</a></p><h1>{{ budget.name }}</h1></div>
+</div>
+{% include "contributions/_tabs.html" %}
+
+<form method="get" class="card filter">
+  <div><label for="f_from">From</label><input id="f_from" name="date_from" type="date" value="{{ args.get('date_from', '') }}"></div>
+  <div><label for="f_to">To</label><input id="f_to" name="date_to" type="date" value="{{ args.get('date_to', '') }}"></div>
+  <button type="submit">Filter</button>
+  {% if args %}<a class="button button-outline" href="{{ url_for('transactions.budget_expenses', budget_id=budget.budget_id) }}">Clear</a>{% endif %}
+</form>
+
+<div class="stats">
+  <div class="stat"><div class="label">Spent in this period</div><div class="value">{{ '%.2f' % total }}</div></div>
+  <div class="stat"><div class="label">Budget period</div><div class="value small">{{ budget.start_date }} &rarr; {{ budget.end_date }}</div></div>
+  <div class="stat"><div class="label">My role</div><div class="value small">{{ budget.my_role }}</div></div>
+</div>
+
+{% if by_month %}
+<h2>By month</h2>
+<table class="stack">
+  <thead><tr><th>Month</th><th class="num">Expenses</th><th class="num">Total</th></tr></thead>
+  <tbody>
+  {% for m in by_month %}
+    <tr>
+      <td data-label="Month">{{ m.month }}</td>
+      <td data-label="Expenses" class="num">{{ m.expenses }}</td>
+      <td data-label="Total" class="num">{{ '%.2f' % m.total }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+
+<h2>By category</h2>
+<table class="stack">
+  <thead><tr><th>Category</th><th class="num">Expenses</th><th class="num">Total</th><th class="num">Share</th></tr></thead>
+  <tbody>
+  {% for c in by_category %}
+    <tr>
+      <td data-label="Category">{{ c.category }}</td>
+      <td data-label="Expenses" class="num">{{ c.expenses }}</td>
+      <td data-label="Total" class="num">{{ '%.2f' % c.total }}</td>
+      <td data-label="Share" class="num">{{ c.share_percent }}%</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h2>Expenses</h2>
+{% if expenses %}
+<table class="stack">
+  <thead><tr><th>Date</th><th>Member</th><th>Category</th><th class="num">Amount</th><th>Description</th>
+    {% if budget.my_role == 'Budget Manager' %}<th></th>{% endif %}</tr></thead>
+  <tbody>
+  {% for t in expenses %}
+    <tr>
+      <td data-label="Date">{{ t.date }}</td>
+      <td data-label="Member">{{ t.member }}</td>
+      <td data-label="Category">{{ t.category }}</td>
+      <td data-label="Amount" class="num">{{ '%.2f' % t.amount }}</td>
+      <td data-label="Description">{{ t.description or '' }}</td>
+      {% if budget.my_role == 'Budget Manager' %}
+      <td data-label="" class="row-actions">
+        <a href="{{ url_for('transactions.manager_edit_expense', budget_id=budget.budget_id, transaction_id=t.transaction_id) }}">Edit</a>
+        <form method="post" class="inline"
+              action="{{ url_for('transactions.manager_delete_expense', budget_id=budget.budget_id, transaction_id=t.transaction_id) }}"
+              data-confirm="Delete this expense of {{ t.member }}? The amount goes back to their account."
+              onsubmit="return confirm(this.dataset.confirm);">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="link">Delete</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+<div class="pager-row">
+  {% if page > 1 %}<a class="button button-outline" href="{{ url_for('transactions.budget_expenses', budget_id=budget.budget_id, page=page-1, **args) }}">&larr; Newer</a>{% else %}<span></span>{% endif %}
+  <span class="muted">Page {{ page }}</span>
+  {% if has_next %}<a class="button button-outline" href="{{ url_for('transactions.budget_expenses', budget_id=budget.budget_id, page=page+1, **args) }}">Older &rarr;</a>{% else %}<span></span>{% endif %}
+</div>
+{% else %}
+<div class="card empty"><div class="icon">🧾</div><h2>No expenses found</h2>
+<p class="muted">Members book an expense on this budget from <a href="{{ url_for('transactions.new_transaction') }}">New transaction</a> by choosing it as the shared budget.</p></div>
+{% endif %}
+{% endblock %}

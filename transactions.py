@@ -8,6 +8,10 @@ to (it then counts in Q-01, Q-08 and Q-10). Transactions can be filtered and
 edited; an edit moves the old and the new account balance in one database
 transaction. Users manage (add, rename, delete) their own custom categories
 (FR-05) and read their spending history through Q-03 and Q-04 (FR-11).
+The members of a shared budget see its expenses by month and category
+(FR-11, shared spending); a Budget Manager can edit or delete any expense
+of the budget, and the member's account balance moves in the same database
+transaction (Milestone 2 CRUD plan, FR-03 / FR-04).
 
 Auth, sessions and CSRF are enforced for the whole app in ``auth.load_user``,
 so these routes only read ``g.user`` and guard every query by user_id.
@@ -20,6 +24,7 @@ import psycopg2.extras
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, url_for)
 
+from budgets import load_budget, load_managed_budget
 from db import execute, fetch_all, fetch_one, get_connection, read_query
 
 bp = Blueprint("transactions", __name__)
@@ -107,6 +112,79 @@ MOVE_BALANCE = (
     " WHERE account_id = %(account_id)s RETURNING balance"
 )
 
+# --- Shared-budget expenses (FR-11 shared spending, FR-03 / FR-04) -------
+# Every filter below is limited to the budget that load_budget() already
+# checked: the current user is an active member of it.
+BUDGET_FILTER = (
+    " WHERE t.budget_id = %(budget_id)s"
+    " AND (%(date_from)s::DATE IS NULL OR t.date >= %(date_from)s)"
+    " AND (%(date_to)s::DATE IS NULL OR t.date <= %(date_to)s)"
+)
+BUDGET_EXPENSES_SQL = (
+    "SELECT t.transaction_id, t.date, t.amount, t.description,"
+    " c.name AS category, u.username AS member"
+    " FROM Transactions t"
+    " JOIN Accounts a ON a.account_id = t.account_id"
+    " JOIN Users u ON u.user_id = a.user_id"
+    " JOIN Categories c ON c.category_id = t.category_id"
+    + BUDGET_FILTER +
+    " ORDER BY t.date DESC, t.transaction_id DESC"
+    " LIMIT %(limit)s OFFSET %(offset)s"
+)
+BUDGET_BY_MONTH_SQL = (
+    "SELECT to_char(date_trunc('month', t.date), 'YYYY-MM') AS month,"
+    " COUNT(*) AS expenses, SUM(t.amount) AS total"
+    " FROM Transactions t" + BUDGET_FILTER +
+    " GROUP BY date_trunc('month', t.date) ORDER BY month"
+)
+BUDGET_BY_CATEGORY_SQL = (
+    "SELECT c.name AS category, COUNT(*) AS expenses,"
+    " SUM(t.amount) AS total,"
+    " ROUND(SUM(t.amount) * 100"
+    " / NULLIF(SUM(SUM(t.amount)) OVER (), 0), 1) AS share_percent"
+    " FROM Transactions t"
+    " JOIN Categories c ON c.category_id = t.category_id" + BUDGET_FILTER +
+    " GROUP BY c.category_id, c.name ORDER BY total DESC, c.name"
+)
+# A Budget Manager deletes any expense of the budget; the member's balance
+# gets the amount back in the same statement.
+MANAGER_OK = (
+    "EXISTS (SELECT 1 FROM BudgetMembers bm"
+    " WHERE bm.budget_id = t.budget_id AND bm.user_id = %(user_id)s"
+    " AND bm.is_active AND bm.role = 'Budget Manager')"
+)
+MANAGER_DELETE_SQL = (
+    "WITH gone AS ("
+    " DELETE FROM Transactions t"
+    " WHERE t.transaction_id = %(transaction_id)s"
+    " AND t.budget_id = %(budget_id)s AND " + MANAGER_OK +
+    " RETURNING t.account_id, t.amount, t.type)"
+    "UPDATE Accounts a"
+    " SET balance = a.balance"
+    " - CASE WHEN gone.type = 'income' THEN gone.amount"
+    " ELSE -gone.amount END"
+    " FROM gone WHERE a.account_id = gone.account_id"
+    " RETURNING a.account_id"
+)
+MANAGER_LOCK_SQL = (
+    "SELECT t.account_id, t.amount, t.type FROM Transactions t"
+    " WHERE t.transaction_id = %(transaction_id)s"
+    " AND t.budget_id = %(budget_id)s AND " + MANAGER_OK +
+    " FOR UPDATE OF t"
+)
+# The account and the type stay the same; the new date must be inside the
+# budget period and the category a default one (same rules as BUDGET_OK).
+MANAGER_UPDATE_SQL = (
+    "UPDATE Transactions t SET category_id = c.category_id,"
+    " amount = %(amount)s, date = %(date)s, description = %(description)s"
+    " FROM Categories c, SharedBudgets b"
+    " WHERE t.transaction_id = %(transaction_id)s"
+    " AND t.budget_id = %(budget_id)s AND b.budget_id = t.budget_id"
+    " AND c.category_id = %(category_id)s AND c.is_default"
+    " AND %(date)s::DATE BETWEEN b.start_date AND b.end_date"
+    " RETURNING t.account_id, t.amount, t.type"
+)
+
 
 def signed(row):
     """Effect of a transaction on its account balance."""
@@ -134,6 +212,30 @@ def update_transaction(params):
                 cur.execute(MOVE_BALANCE, {"delta": signed(new),
                                            "account_id": new["account_id"]})
                 return cur.fetchone()["balance"]
+    finally:
+        conn.close()
+
+
+def manager_update(params):
+    """Budget Manager edit in one transaction; True when it was saved."""
+    conn = get_connection()
+    try:
+        with conn:  # commit on success, rollback on any error
+            with conn.cursor(
+                    cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                cur.execute(MANAGER_LOCK_SQL, params)
+                old = cur.fetchone()
+                if old is None:
+                    return False
+                cur.execute(MANAGER_UPDATE_SQL, params)
+                new = cur.fetchone()
+                if new is None:
+                    conn.rollback()
+                    return False
+                cur.execute(MOVE_BALANCE, {
+                    "delta": signed(new) - signed(old),
+                    "account_id": old["account_id"]})
+                return True
     finally:
         conn.close()
 
@@ -401,6 +503,99 @@ def delete_transaction(transaction_id):
     return redirect(url_for("transactions.list_transactions"))
 
 
+def default_categories():
+    """Shared-budget expenses use the default categories."""
+    return fetch_all(
+        "SELECT category_id, name, TRUE AS is_default FROM Categories "
+        "WHERE is_default ORDER BY name")
+
+
+@bp.route("/budgets/<int:budget_id>/expenses")
+def budget_expenses(budget_id):
+    """All members' expenses of a shared budget, by month and category."""
+    budget = load_budget(budget_id)  # 404 unless an active member
+    page = min(max(request.args.get("page", 1, type=int), 1), MAX_PAGE)
+    params = {"budget_id": budget_id, "date_from": date_arg("date_from"),
+              "date_to": date_arg("date_to")}
+    rows = fetch_all(BUDGET_EXPENSES_SQL, dict(
+        params, limit=PAGE_SIZE + 1, offset=(page - 1) * PAGE_SIZE))
+    by_month = fetch_all(BUDGET_BY_MONTH_SQL, params)
+    args = {k: str(v) for k, v in params.items()
+            if k != "budget_id" and v is not None}
+    return render_template(
+        "transactions/budget_expenses.html", budget=budget,
+        expenses=rows[:PAGE_SIZE], has_next=len(rows) > PAGE_SIZE,
+        page=page, by_month=by_month,
+        by_category=fetch_all(BUDGET_BY_CATEGORY_SQL, params),
+        total=sum(m["total"] for m in by_month), args=args,
+    )
+
+
+@bp.route("/budgets/<int:budget_id>/expenses/<int:transaction_id>/edit",
+          methods=["GET", "POST"])
+def manager_edit_expense(budget_id, transaction_id):
+    """A Budget Manager corrects a member's shared-budget expense."""
+    budget = load_managed_budget(budget_id)  # 403 unless a manager
+    tx = fetch_one(
+        "SELECT t.transaction_id, t.amount, t.date, t.description,"
+        " t.category_id, u.username AS member FROM Transactions t"
+        " JOIN Accounts a ON a.account_id = t.account_id"
+        " JOIN Users u ON u.user_id = a.user_id"
+        " WHERE t.transaction_id = %(transaction_id)s"
+        " AND t.budget_id = %(budget_id)s",
+        {"transaction_id": transaction_id, "budget_id": budget_id},
+    )
+    if tx is None:
+        abort(404)
+    categories = default_categories()
+    values = {k: "" if tx[k] is None else str(tx[k])
+              for k in ("category_id", "amount", "date", "description")}
+    errors = []
+    if request.method == "POST":
+        form = dict(request.form.items(), type="expense",
+                    account_id="0", budget_id=str(budget_id))
+        values, errors = parse_tx_form(
+            form, [{"account_id": 0}], categories, [budget])
+        if not errors:
+            try:
+                saved = manager_update({
+                    "user_id": g.user["user_id"], "budget_id": budget_id,
+                    "transaction_id": transaction_id,
+                    "category_id": int(values["category_id"]),
+                    "amount": values["amount"], "date": values["date"],
+                    "description": values["description"] or None})
+            except psycopg2.errors.CheckViolation:
+                errors.append("The database rejected these values.")
+            else:
+                if saved:
+                    flash("Expense updated; the member's account balance "
+                          "was adjusted.", "success")
+                    return redirect(url_for("transactions.budget_expenses",
+                                            budget_id=budget_id))
+                errors.append("This expense can no longer be changed.")
+    return render_template(
+        "transactions/budget_expense_form.html", budget=budget, tx=tx,
+        categories=categories, values=values, errors=errors,
+    ), 400 if errors else 200
+
+
+@bp.route("/budgets/<int:budget_id>/expenses/<int:transaction_id>/delete",
+          methods=["POST"])
+def manager_delete_expense(budget_id, transaction_id):
+    """A Budget Manager deletes an expense; the balance is given back."""
+    load_managed_budget(budget_id)  # 403 unless a manager
+    rows = execute(MANAGER_DELETE_SQL, {
+        "transaction_id": transaction_id, "budget_id": budget_id,
+        "user_id": g.user["user_id"]})
+    if rows:
+        flash("Expense deleted; the member's account balance was "
+              "restored.", "success")
+    else:
+        flash("Expense not found.", "error")
+    return redirect(url_for("transactions.budget_expenses",
+                            budget_id=budget_id))
+
+
 @bp.route("/reports")
 def reports():
     """FR-11 spending history: Q-03 (monthly) and Q-04 (by category)."""
@@ -422,6 +617,7 @@ def reports():
     return render_template(
         "transactions/reports.html", monthly=monthly, by_category=by_category,
         date_from=date_from, date_to=date_to, valid=valid,
+        budgets=user_budgets(g.user["user_id"]),
     )
 
 

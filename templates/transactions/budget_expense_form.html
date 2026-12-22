@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Edit expense{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='contributions.css') }}">{% endblock %}
+{% block content %}
+{% include "contributions/_tabs.html" %}
+<div class="card">
+  <p class="eyebrow">Budget Manager</p>
+  <h1>Edit expense</h1>
+  <p>Budget: <strong>{{ budget.name }}</strong><br>
+  Member: <strong>{{ tx.member }}</strong> (the account stays the same; its balance is adjusted)</p>
+  {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <form method="post" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="category_id">Category</label>
+    <select id="category_id" name="category_id" required>
+      {% for c in categories %}<option value="{{ c.category_id }}" {{ 'selected' if values.get('category_id') == c.category_id|string }}>{{ c.name }}</option>{% endfor %}
+    </select>
+    <label for="amount">Amount</label>
+    <input id="amount" name="amount" type="number" step="0.01" min="0.01" value="{{ values.get('amount', '') }}" required>
+    <label for="date">Date</label>
+    <input id="date" name="date" type="date" min="{{ budget.start_date }}" max="{{ budget.end_date }}" value="{{ values.get('date', '') }}" required>
+    <label for="description">Description</label>
+    <input id="description" name="description" maxlength="255" value="{{ values.get('description', '') }}">
+    <div class="form-actions">
+      <button type="submit">Save</button>
+      <a href="{{ url_for('transactions.budget_expenses', budget_id=budget.budget_id) }}">Cancel</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

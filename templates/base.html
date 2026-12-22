@@ -21,7 +21,7 @@
           <a href="{{ url_for('transactions.list_transactions') }}" class="{{ 'active' if request.endpoint in ['transactions.list_transactions', 'transactions.new_transaction', 'transactions.edit_transaction', 'transactions.delete_transaction'] }}">Transactions</a>
           <a href="{{ url_for('transactions.reports') }}" class="{{ 'active' if request.endpoint == 'transactions.reports' }}">Reports</a>
           <a href="{{ url_for('transactions.categories') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('transactions.categor') }}">Categories</a>
-          <a href="{{ url_for('budgets.list_budgets') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith(('budgets', 'contributions', 'spending_limits')) }}">Shared Budgets</a>
+          <a href="{{ url_for('budgets.list_budgets') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith(('budgets', 'contributions', 'spending_limits', 'transactions.budget_expenses', 'transactions.manager_')) }}">Shared Budgets</a>
           {% if has_accounts %}<a href="{{ url_for('accounts.list_accounts') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('accounts') }}">Accounts</a>{% endif %}
           {% if 'goals' in blueprints %}<a href="{{ url_for('goals.list_goals') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('goals') }}">Goals</a>{% endif %}
           <a href="{{ url_for('recurring.list_recurring') }}" class="{{ 'active' if request.endpoint and request.endpoint.startswith('recurring') }}">Recurring</a>
