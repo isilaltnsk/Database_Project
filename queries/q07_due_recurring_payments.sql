@@ -8,9 +8,9 @@
 --   3. advances RecurringPayments.next_date by one interval according to
 --      frequency (if the job missed multiple periods, re-running catches up
 --      one period at a time without skipping missed payments).
--- Note: Running via the read-only Flask route /queries/q07_due_recurring_payments
--- (db.fetch_all does not commit) acts as a safe dry-run preview; the scheduled
--- daily job executes this same SQL inside a committed transaction.
+-- Note: Because this statement mutates data, it is excluded from /queries/<name>;
+-- use `flask --app app run-recurring --dry-run` or `run_recurring_job.py --dry-run`
+-- for a rolled-back preview, and `/recurring/admin/job` or without `--dry-run` to commit.
 -- Params: none (uses CURRENT_DATE)
 WITH due AS (
     SELECT rp.recurring_id,

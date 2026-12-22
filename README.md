@@ -71,7 +71,7 @@ CommonCents is a web application (Flask + PostgreSQL, raw SQL only) for managing
 
 ## Database
 
-The data model has 10 related tables: `Users`, `Accounts`, `Categories`, `Transactions`, `SharedBudgets`, `BudgetMembers`, `SpendingLimits`, `Contributions`, `FinancialGoals`, `RecurringPayments`. The full ER diagram, relationship/cardinality tables, column-level schemas, CRUD plan and complex-query plan are in [`docs/BBF302E_Milestone2_CommonCents.docx`](docs/BBF302E_Milestone2_CommonCents.docx).
+The data model has 10 related tables: `Users`, `Accounts`, `Categories`, `Transactions`, `SharedBudgets`, `BudgetMembers`, `SpendingLimits`, `Contributions`, `FinancialGoals`, `RecurringPayments`. The Milestone 2 baseline design (initial ER diagram, cardinality tables, column-level schemas, CRUD plan and query plan) is archived in [`docs/BBF302E_Milestone2_CommonCents.docx`](docs/BBF302E_Milestone2_CommonCents.docx); the final implemented schema is in [`schema.sql`](schema.sql) and the Milestone 4 report.
 
 ![ER diagram](docs/ER_Diagram.png)
 
