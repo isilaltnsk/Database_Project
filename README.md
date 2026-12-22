@@ -18,12 +18,14 @@ CommonCents is a web application (Flask + PostgreSQL, raw SQL only) for managing
 ## Features (scope)
 
 - Registration, login/logout, session-based authentication, roles (**Admin**, **Budget Manager**, **User**)
+- Admin: user activity overview, deactivate/reactivate users, read-only transaction monitor, default categories
 - Personal accounts (cash, bank, credit card, savings) and income/expense transactions with automatic balance updates
 - Default and custom categories
 - Savings goals with progress tracking
 - Recurring payments recorded automatically by a daily job
 - Shared budgets: members, roles, category spending limits, contributions
-- Spending-history analysis (by month and category) and budget-vs-limit tracking
+- Spending-history analysis (by month and category, personal and per shared budget) and budget-vs-limit tracking
+- Budget Managers can correct or delete any expense booked on their shared budget (balances stay consistent)
 
 **Out of scope:** real bank/payment connections, multiple currencies, investment tracking, mobile app, e-mail notifications.
 
@@ -48,8 +50,8 @@ CommonCents is a web application (Flask + PostgreSQL, raw SQL only) for managing
 ├── auth.py               # register, login, profile, close account, CSRF, roles
 ├── dashboard.py          # home page after login (balances, trends, budgets, goals)
 ├── budgets.py            # shared budgets and members (FR-04, Q-01)
-├── admin_users.py        # admin user activity (Q-02)
-├── transactions.py       # transactions, categories, reports (FR-03, FR-05, FR-11)
+├── admin_users.py        # admin user activity (Q-02), deactivate/reactivate
+├── transactions.py       # transactions, categories, reports, shared-budget expenses (FR-03, FR-05, FR-11)
 ├── contributions.py      # contributions, roles, budget vs limit (FR-09, FR-12)
 ├── spending_limits.py    # spending limits per budget (FR-08, Q-08)
 ├── recurring.py, run_recurring_job.py   # recurring payments, daily job Q-07
@@ -82,7 +84,7 @@ psql -d commoncents -f schema.sql          # (re)creates all tables
 
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env                        # then edit the DB password
+cp .env.example .env                        # Windows: copy .env.example .env; then edit the DB password
 
 python populate.py                          # ~5,000 transactions; --scale 10 for NFR-05
 flask --app app run                         # http://127.0.0.1:5000/login
@@ -100,11 +102,11 @@ Sample users share the demo password `Password123!`.
 
 ### Revision note
 
-The ER diagram in `docs/` was redrawn in Chen notation (entities, attributes, relationships with cardinalities) after Milestone 2; the relational schema was refined at the same time (soft deletion via `is_active`, `ON DELETE RESTRICT` on user and account references, composite FK for goal/account ownership).
+The ER diagram in `docs/` was redrawn in Chen notation (entities, attributes, relationships with cardinalities) after Milestone 2; the relational schema was refined at the same time (soft deletion via `is_active`, `ON DELETE RESTRICT` on user and account references, composite FK for goal/account ownership). In Milestone 4 the derivable column `FinancialGoals.current_amount` was removed: a goal's saved amount is the balance of its linked savings account (Q-05). The final design is documented in the Milestone 4 report.
 
 ## Team working rules
 
-- Every member works in this shared repository and commits **their own work with their own GitHub account**; nobody commits code on behalf of another member.
+- Every member works in this shared repository and commits **their own work with their own GitHub account**. The only exception: Mehmet Arda Öncel's remaining Milestone 4 tasks (shared-budget expenses, transaction editing and filters, category rename) were completed by Işıl Altınışık; this is stated in those commit messages and in the final report.
 - Commit at least once a week, with clear commit messages that describe the change.
 - All queries are written in raw SQL with parametrized inputs; the code must pass `flake8` with 0 errors.
 - Secrets (passwords, `.env` files) are never committed.

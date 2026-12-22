@@ -16,6 +16,7 @@
   <thead><tr>
     <th>User</th><th>Status</th><th class="num">Accounts</th>
     <th class="num">Transactions</th><th class="num">Budgets</th><th>Last transaction</th>
+    <th></th>
   </tr></thead>
   <tbody>
   {% for u in users %}
@@ -26,9 +27,23 @@
       <td data-label="Transactions" class="num">{{ u.transactions }}</td>
       <td data-label="Budgets" class="num">{{ u.joined_budgets }}</td>
       <td data-label="Last transaction">{{ u.last_transaction or '-' }}</td>
+      <td data-label="" class="row-actions">
+        {% if u.role == 'User' %}
+        {% set off = u.status == 'INACTIVE' %}
+        <form method="post" class="inline"
+              action="{{ url_for('admin_users.reactivate' if off else 'admin_users.deactivate', user_id=u.user_id) }}"
+              data-confirm="{{ ('Reactivate ' if off else 'Deactivate ') ~ u.username ~ '?' }}"
+              onsubmit="return confirm(this.dataset.confirm);">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input type="hidden" name="page" value="{{ page }}">
+          <input type="hidden" name="min_tx" value="{{ min_tx }}">
+          <button type="submit" class="link">{{ 'Reactivate' if off else 'Deactivate' }}</button>
+        </form>
+        {% else %}<span class="muted">Admin</span>{% endif %}
+      </td>
     </tr>
   {% else %}
-    <tr><td colspan="6" class="muted">No users match.</td></tr>
+    <tr><td colspan="7" class="muted">No users match.</td></tr>
   {% endfor %}
   </tbody>
 </table>
