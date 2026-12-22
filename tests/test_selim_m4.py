@@ -257,11 +257,13 @@ def check_admin_pages(user, admin):
        "custom categories are protected")
 
 
-def tx_params(user_id, account_id, category_id, amount, kind="income"):
+def tx_params(user_id, account_id, category_id, amount, kind="income",
+              budget_id=None):
     """Parameters of INSERT_TX_SQL (transactions.py)."""
     return {"user_id": user_id, "account_id": account_id,
-            "category_id": category_id, "amount": amount,
-            "date": date.today(), "type": kind, "description": "test"}
+            "category_id": category_id, "budget_id": budget_id,
+            "amount": amount, "date": date.today(), "type": kind,
+            "description": "test"}
 
 
 def check_reliability(user):

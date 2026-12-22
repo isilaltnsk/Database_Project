@@ -33,6 +33,7 @@ def set_today(day):
     global TODAY, START
     TODAY, START = day, day - timedelta(days=365)
 
+
 # creates random Turkish names
 FAKE = Faker("tr_TR")
 
