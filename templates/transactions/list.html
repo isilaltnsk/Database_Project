@@ -7,31 +7,58 @@
 </div>
 {% if not user_has_accounts %}
 <div class="flash error" role="alert">
-  You have no accounts yet, so you cannot record transactions. Account
-  management is provided by the Accounts pages.
+  You have no accounts yet, so you cannot record transactions. Create one on
+  the Accounts page first.
 </div>
 {% endif %}
+
+<form method="get" class="card filter">
+  <div><label for="f_account">Account</label>
+    <select id="f_account" name="account_id"><option value="">All</option>
+      {% for a in accounts %}<option value="{{ a.account_id }}" {{ 'selected' if args.get('account_id') == a.account_id|string }}>{{ a.name }}</option>{% endfor %}
+    </select></div>
+  <div><label for="f_category">Category</label>
+    <select id="f_category" name="category_id"><option value="">All</option>
+      {% for c in categories %}<option value="{{ c.category_id }}" {{ 'selected' if args.get('category_id') == c.category_id|string }}>{{ c.name }}</option>{% endfor %}
+    </select></div>
+  <div><label for="f_type">Type</label>
+    <select id="f_type" name="type"><option value="">All</option>
+      <option value="income" {{ 'selected' if args.get('type') == 'income' }}>Income</option>
+      <option value="expense" {{ 'selected' if args.get('type') == 'expense' }}>Expense</option>
+    </select></div>
+  <div><label for="f_budget">Shared budget</label>
+    <select id="f_budget" name="budget_id"><option value="">All</option>
+      <option value="none" {{ 'selected' if args.get('budget_id') == 'none' }}>Personal only</option>
+      {% for b in budgets %}<option value="{{ b.budget_id }}" {{ 'selected' if args.get('budget_id') == b.budget_id|string }}>{{ b.name }}</option>{% endfor %}
+    </select></div>
+  <div><label for="f_from">From</label><input id="f_from" name="date_from" type="date" value="{{ args.get('date_from', '') }}"></div>
+  <div><label for="f_to">To</label><input id="f_to" name="date_to" type="date" value="{{ args.get('date_to', '') }}"></div>
+  <button type="submit">Filter</button>
+  {% if args %}<a class="button button-outline" href="{{ url_for('transactions.list_transactions') }}">Clear</a>{% endif %}
+</form>
+
 {% if transactions %}
 <table class="stack">
   <thead>
     <tr><th>Date</th><th>Type</th><th>Category</th><th>Account</th>
-        <th>Amount</th><th>Description</th><th></th></tr>
+        <th>Shared budget</th><th class="num">Amount</th><th>Description</th><th></th></tr>
   </thead>
   <tbody>
   {% for t in transactions %}
     <tr>
       <td data-label="Date">{{ t.date }}</td>
-      <td data-label="Type">
-        <span class="badge {{ 'manager' if t.type == 'income' }}">{{ t.type }}</span>
-      </td>
+      <td data-label="Type"><span class="badge {{ 'on' if t.type == 'income' else 'off' }}">{{ t.type }}</span></td>
       <td data-label="Category">{{ t.category }}</td>
       <td data-label="Account">{{ t.account }}</td>
-      <td data-label="Amount">{{ '%.2f' % t.amount }}</td>
+      <td data-label="Shared budget">{{ t.budget or '-' }}</td>
+      <td data-label="Amount" class="num">{{ '%.2f' % t.amount }}</td>
       <td data-label="Description">{{ t.description or '' }}</td>
       <td data-label="">
+        <a href="{{ url_for('transactions.edit_transaction', transaction_id=t.transaction_id) }}">Edit</a>
         <form method="post" class="inline"
               action="{{ url_for('transactions.delete_transaction', transaction_id=t.transaction_id) }}"
-              onsubmit="return confirm('Delete this transaction and adjust the balance?');">
+              data-confirm="Delete this transaction and adjust the balance?"
+              onsubmit="return confirm(this.dataset.confirm);">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="link">Delete</button>
         </form>
@@ -40,16 +67,13 @@
   {% endfor %}
   </tbody>
 </table>
-<div class="actions">
-  {% if page > 1 %}
-    <a href="{{ url_for('transactions.list_transactions', page=page-1) }}">&larr; Newer</a>
-  {% endif %}
-  {% if has_next %}
-    <a href="{{ url_for('transactions.list_transactions', page=page+1) }}">Older &rarr;</a>
-  {% endif %}
+<div class="pager-row">
+  {% if page > 1 %}<a class="button button-outline" href="{{ url_for('transactions.list_transactions', page=page-1, **args) }}">&larr; Newer</a>{% else %}<span></span>{% endif %}
+  <span class="muted">Page {{ page }}</span>
+  {% if has_next %}<a class="button button-outline" href="{{ url_for('transactions.list_transactions', page=page+1, **args) }}">Older &rarr;</a>{% else %}<span></span>{% endif %}
 </div>
 {% else %}
-<div class="card empty"><div class="icon">🧾</div><h2>No transactions yet</h2>
-<p class="muted">Record income or an expense to get started.</p></div>
+<div class="card empty"><div class="icon">🧾</div><h2>No transactions found</h2>
+<p class="muted">{{ 'No transaction matches the filters.' if args else 'Record income or an expense to get started.' }}</p></div>
 {% endif %}
 {% endblock %}

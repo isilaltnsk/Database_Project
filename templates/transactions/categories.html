@@ -6,12 +6,12 @@
 </div>
 
 <div class="card">
-  <h1>Add a custom category</h1>
-  {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  <h2>Add a custom category</h2>
+  {% if errors %}<ul class="errors" role="alert">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
   <form method="post" class="stack">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <label for="name">Name</label>
-    <input id="name" name="name" required maxlength="50">
+    <input id="name" name="name" required maxlength="50" value="{{ name or '' }}">
     <p><button type="submit">Add</button></p>
   </form>
 </div>
@@ -27,9 +27,16 @@
       </td>
       <td data-label="">
         {% if not c.is_default %}
+        <form method="post" class="inline rename"
+              action="{{ url_for('transactions.rename_category', category_id=c.category_id) }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <input name="name" value="{{ c.name }}" maxlength="50" required aria-label="New name for {{ c.name }}">
+          <button type="submit" class="link">Rename</button>
+        </form>
         <form method="post" class="inline"
               action="{{ url_for('transactions.delete_category', category_id=c.category_id) }}"
-              onsubmit="return confirm('Delete this category?');">
+              data-confirm="Delete this category?"
+              onsubmit="return confirm(this.dataset.confirm);">
           <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
           <button type="submit" class="link">Delete</button>
         </form>
@@ -40,6 +47,6 @@
   </tbody>
 </table>
 <p class="muted">Default categories are shared by everyone and cannot be
-changed. You can delete your own custom categories unless a transaction
-still uses them.</p>
+changed. You can rename your own custom categories and delete them unless
+a transaction still uses them.</p>
 {% endblock %}

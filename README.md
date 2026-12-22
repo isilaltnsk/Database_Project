@@ -44,10 +44,21 @@ CommonCents is a web application (Flask + PostgreSQL, raw SQL only) for managing
 ├── README.md
 ├── schema.sql            # PostgreSQL schema - 10 tables, constraints, indexes
 ├── populate.py           # sample-data generator (repeatable, --scale N)
-├── app.py, db.py         # Flask app + raw-SQL helper (psycopg2)
+├── app.py, db.py         # Flask app (blueprints) + raw-SQL helper (psycopg2)
+├── auth.py               # register, login, profile, close account, CSRF, roles
+├── dashboard.py          # home page after login (balances, trends, budgets, goals)
+├── budgets.py            # shared budgets and members (FR-04, Q-01)
+├── admin_users.py        # admin user activity (Q-02)
+├── transactions.py       # transactions, categories, reports (FR-03, FR-05, FR-11)
+├── contributions.py      # contributions, roles, budget vs limit (FR-09, FR-12)
+├── spending_limits.py    # spending limits per budget (FR-08, Q-08)
+├── recurring.py, run_recurring_job.py   # recurring payments, daily job Q-07
+├── routes/               # accounts, goals, admin monitor (FR-02, FR-06, FR-10)
+├── templates/, static/   # Jinja2 pages and CSS
 ├── requirements.txt, .env.example, .flake8
-├── queries/              # planned complex queries Q-01 ... Q-10 (raw SQL)
+├── queries/              # complex queries Q-01 ... Q-10 (raw SQL)
 ├── crud/                 # per-member raw-SQL CRUD demos (one file each)
+├── tests/                # constraint checks, feature tests, NFR-03/05 scripts
 └── docs/
     ├── BBF302E_Milestone1_Proposal.pdf
     ├── BBF302E_Milestone2_CommonCents.docx   # ER diagram & data model
@@ -74,10 +85,14 @@ pip install -r requirements.txt
 cp .env.example .env                        # then edit the DB password
 
 python populate.py                          # ~5,000 transactions; --scale 10 for NFR-05
-flask --app app run                         # http://127.0.0.1:5000/db-check
+flask --app app run                         # http://127.0.0.1:5000/login
 ```
 
-Useful URLs: `/db-check`, `/users`, `/stats`, `/queries/q03_monthly_income_expense?user_id=4`.
+Log in as `admin` (Admin) or as any sample user; all sample users share the
+demo password below. Admin-only JSON URLs (log in as `admin` first):
+`/db-check`, `/users`, `/stats`, `/queries/q03_monthly_income_expense?user_id=4`.
+The daily recurring-payment job (Q-07) runs from the Admin page
+`/recurring/admin/job` or with `flask --app app run-recurring`.
 CRUD demos (rolled back at the end): `psql -d commoncents -f crud/<file>.sql`.
 Sample users share the demo password `Password123!`.
 
@@ -101,5 +116,5 @@ The ER diagram in `docs/` was redrawn in Chen notation (entities, attributes, re
 |---|---|---|
 | 1 | Project proposal and group formation | Done |
 | 2 | ER diagram and data model design | Done (`docs/`, `schema.sql`) |
-| 3 | Database queries and web app development | Next |
-| 4 | Demo, presentation and documentation | Planned |
+| 3 | Database queries and web app development | Done |
+| 4 | Demo, presentation and documentation | Done (code freeze 22 Dec 2026) |
