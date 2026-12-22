@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Recurring payments{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Recurring payments</p>
+    <h1>My recurring payments</h1>
+  </div>
+  <a class="button" href="{{ url_for('recurring.new_recurring') }}">+ New recurring payment</a>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <div class="label">Scheduled payments</div>
+    <div class="value">{{ total_count }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Due now</div>
+    <div class="value">{{ due_count }}</div>
+  </div>
+</div>
+
+{% if not user_has_accounts %}
+<div class="flash error" role="alert">
+  You have no accounts yet, so you cannot schedule recurring payments.
+</div>
+{% endif %}
+
+{% if payments %}
+<table class="stack">
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Account</th>
+      <th>Category</th>
+      <th class="num">Amount</th>
+      <th>Frequency</th>
+      <th>Next date</th>
+      <th>Actions</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for p in payments %}
+    <tr>
+      <td data-label="Name">{{ p.name }}</td>
+      <td data-label="Account">{{ p.account }}</td>
+      <td data-label="Category">{{ p.category }}</td>
+      <td data-label="Amount" class="num">{{ '%.2f' % p.amount }}</td>
+      <td data-label="Frequency"><span class="badge">{{ p.frequency }}</span></td>
+      <td data-label="Next date">
+        {{ p.next_date }}
+        {% if p.is_due %}<span class="badge off">Due</span>{% endif %}
+      </td>
+      <td data-label="Actions">
+        <a href="{{ url_for('recurring.edit_recurring', recurring_id=p.recurring_id) }}">Edit</a>
+        &middot;
+        <form method="post" class="inline"
+              action="{{ url_for('recurring.delete_recurring', recurring_id=p.recurring_id) }}"
+              onsubmit="return confirm('Delete this recurring payment?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="link">Delete</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="card empty">
+  <div class="icon">🔁</div>
+  <h2>No recurring payments yet</h2>
+  <p class="muted">Schedule bills or subscriptions to automate expense recording.</p>
+</div>
+{% endif %}
+{% endblock %}

@@ -133,10 +133,10 @@ CREATE TABLE FinancialGoals (
     account_id      INT           NOT NULL UNIQUE REFERENCES Accounts(account_id) ON DELETE CASCADE,  -- 1:1 with Accounts
     name            VARCHAR(100)  NOT NULL,
     target_amount   NUMERIC(12,2) NOT NULL,
-    current_amount  NUMERIC(12,2) NOT NULL DEFAULT 0,
+    -- no saved-amount column: progress = balance of the linked savings
+    -- account (derived value, computed in Q-05)
     deadline        DATE          NOT NULL,
     CONSTRAINT chk_goals_target  CHECK (target_amount > 0),
-    CONSTRAINT chk_goals_current CHECK (current_amount >= 0),
     -- the goal's owner must also be the owner of the tracking account
     CONSTRAINT fk_goals_account_owner FOREIGN KEY (account_id, user_id)
         REFERENCES Accounts (account_id, user_id) ON DELETE CASCADE

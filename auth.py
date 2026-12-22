@@ -13,7 +13,7 @@ from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from db import execute, fetch_one
+from db import execute, fetch_all, fetch_one
 
 bp = Blueprint("auth", __name__)
 
@@ -150,6 +150,7 @@ def login():
         )
         if user and check_password_hash(user["password_hash"], password):
             session.clear()  # new session after login (no fixation)
+            session.permanent = True  # expires after 2 hours (app.py)
             session["user_id"] = user["user_id"]
             g.user = fetch_one(  # needed by home_url() below
                 "SELECT user_id, username, email, role FROM Users "
@@ -220,6 +221,27 @@ def close_account():
         abort(403)
     if not current_password_ok(request.form.get("password", "")):
         flash("Account not closed: the password was wrong.", "error")
+        return redirect(url_for("auth.profile"))
+    # Milestone 2 rule: the last active Budget Manager of a budget that
+    # still has other active members must first make one of them a
+    # Budget Manager (Contributions page, "Make manager").
+    blocking = fetch_all(
+        "SELECT b.name FROM BudgetMembers me "
+        "JOIN SharedBudgets b ON b.budget_id = me.budget_id "
+        "WHERE me.user_id = %(user_id)s AND me.is_active "
+        "AND me.role = 'Budget Manager' "
+        "AND NOT EXISTS (SELECT 1 FROM BudgetMembers o "
+        "WHERE o.budget_id = me.budget_id AND o.user_id <> me.user_id "
+        "AND o.is_active AND o.role = 'Budget Manager') "
+        "AND EXISTS (SELECT 1 FROM BudgetMembers o "
+        "WHERE o.budget_id = me.budget_id AND o.user_id <> me.user_id "
+        "AND o.is_active) ORDER BY b.name",
+        {"user_id": g.user["user_id"]},
+    )
+    if blocking:
+        flash("Account not closed: you are the last Budget Manager of "
+              + ", ".join(r["name"] for r in blocking)
+              + ". Make another member Budget Manager first.", "error")
         return redirect(url_for("auth.profile"))
     # One statement = atomic: the user and all their memberships are
     # deactivated together (nothing is physically deleted).

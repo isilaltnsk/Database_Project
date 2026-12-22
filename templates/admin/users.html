@@ -1,35 +1,40 @@
 {% extends "base.html" %}
 {% block title %}Users{% endblock %}
 {% block content %}
-<h1>User activity</h1>
-<form method="get" class="stack card">
-  <label for="min_tx">Minimum number of transactions</label>
-  <input id="min_tx" name="min_tx" type="number" min="0" value="{{ min_tx }}">
-  <p><button type="submit">Filter</button></p>
+<div class="page-head">
+  <div><p class="eyebrow">Admin</p><h1>User activity</h1></div>
+</div>
+<form method="get" class="card filter">
+  <div>
+    <label for="min_tx">Minimum number of transactions</label>
+    <input id="min_tx" name="min_tx" type="number" min="0" value="{{ min_tx }}">
+  </div>
+  <button type="submit">Filter</button>
+  {% if min_tx %}<a class="button button-outline" href="{{ url_for('admin_users.users_page') }}">Clear</a>{% endif %}
 </form>
 <table class="stack">
   <thead><tr>
-    <th>Username</th><th>Status</th><th class="num">Accounts</th>
+    <th>User</th><th>Status</th><th class="num">Accounts</th>
     <th class="num">Transactions</th><th class="num">Budgets</th><th>Last transaction</th>
   </tr></thead>
   <tbody>
   {% for u in users %}
     <tr>
-      <td data-label="Username">{{ u.username }}</td>
-      <td data-label="Status"><span class="badge {{ 'off' if u.status == 'INACTIVE' }}">{{ u.status }}</span></td>
+      <td data-label="User"><span class="who"><span class="avatar">{{ u.username[:1] | upper }}</span>{{ u.username }}</span></td>
+      <td data-label="Status"><span class="badge {{ 'off' if u.status == 'INACTIVE' else 'on' }}">{{ u.status }}</span></td>
       <td data-label="Accounts" class="num">{{ u.accounts }}</td>
       <td data-label="Transactions" class="num">{{ u.transactions }}</td>
       <td data-label="Budgets" class="num">{{ u.joined_budgets }}</td>
       <td data-label="Last transaction">{{ u.last_transaction or '-' }}</td>
     </tr>
   {% else %}
-    <tr><td>No users match.</td></tr>
+    <tr><td colspan="6" class="muted">No users match.</td></tr>
   {% endfor %}
   </tbody>
 </table>
-<div class="actions">
-  {% if page > 1 %}<a class="button" href="{{ url_for('admin_users.users_page', page=page-1, min_tx=min_tx) }}">Previous</a>{% endif %}
-  {% if has_next %}<a class="button" href="{{ url_for('admin_users.users_page', page=page+1, min_tx=min_tx) }}">Next</a>{% endif %}
-  <span>Page {{ page }}</span>
+<div class="pager-row">
+  {% if page > 1 %}<a class="button button-outline" href="{{ url_for('admin_users.users_page', page=page-1, min_tx=min_tx) }}">&larr; Previous</a>{% else %}<span></span>{% endif %}
+  <span class="muted">Page {{ page }}</span>
+  {% if has_next %}<a class="button button-outline" href="{{ url_for('admin_users.users_page', page=page+1, min_tx=min_tx) }}">Next &rarr;</a>{% else %}<span></span>{% endif %}
 </div>
 {% endblock %}

@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% block title %}Recurring job{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Admin &middot; FR-07</p>
+    <h1>Daily recurring payments job (Q-07)</h1>
+  </div>
+</div>
+
+<div class="stats">
+  <div class="stat">
+    <div class="label">Due payments</div>
+    <div class="value">{{ due_count }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Total due amount</div>
+    <div class="value">{{ '%.2f' % due_total }}</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Run Q-07 job</h2>
+  <p class="muted">Atomically records expense transactions, deducts account balances, and advances <code>next_date</code> for active users' due payments.</p>
+  <form method="post" action="{{ url_for('recurring.run_due_job') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <p>
+      <label for="catch_up">
+        <input id="catch_up" type="checkbox" name="catch_up" value="1">
+        Catch up multiple missed periods
+      </label>
+    </p>
+    <div class="actions">
+      <button type="submit">Run Q-07 due payments job now</button>
+    </div>
+  </form>
+</div>
+
+<h2>Currently due recurring payments</h2>
+{% if due_payments %}
+<table class="stack">
+  <thead>
+    <tr>
+      <th>User</th>
+      <th>Name</th>
+      <th>Account</th>
+      <th>Category</th>
+      <th class="num">Amount</th>
+      <th>Frequency</th>
+      <th>Due date</th>
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in due_payments %}
+    <tr>
+      <td data-label="User">{{ row.username }}</td>
+      <td data-label="Name">{{ row.name }}</td>
+      <td data-label="Account">{{ row.account_name }}</td>
+      <td data-label="Category">{{ row.category_name }}</td>
+      <td data-label="Amount" class="num">{{ '%.2f' % row.amount }}</td>
+      <td data-label="Frequency"><span class="badge">{{ row.frequency }}</span></td>
+      <td data-label="Due date">{{ row.next_date }}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="card empty">
+  <div class="icon">✓</div>
+  <h2>No recurring payments are currently due</h2>
+  <p class="muted">All active users' scheduled recurring payments have future due dates.</p>
+</div>
+{% endif %}
+
+<div class="card">
+  <h2>CLI and cron usage</h2>
+  <p class="muted">The same Q-07 processor can be invoked from the command line or scheduled daily with cron:</p>
+  <p><code>python run_recurring_job.py</code><br>
+  <code>flask --app app run-recurring</code><br>
+  <code>0 0 * * * .venv/bin/python run_recurring_job.py</code></p>
+</div>
+{% endblock %}

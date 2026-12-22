@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Budget vs limit · {{ budget.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='contributions.css') }}">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">{{ budget.name }}</p><h1>Budget vs limit</h1></div>
+</div>
+{% include "contributions/_tabs.html" %}
+
+{% if overall.budget_spent > overall.budget_limit %}
+<div class="flash error" role="alert">The whole budget is over its total limit by {{ '%.2f' % (overall.budget_spent - overall.budget_limit) }}.</div>
+{% endif %}
+{% if exceeded %}
+<div class="flash error" role="alert">
+  <div>{{ exceeded | length }} {{ 'category is' if exceeded | length == 1 else 'categories are' }} over the limit:
+    <ul>{% for r in exceeded %}<li>{{ r.category }}: {{ '%.2f' % r.spent }} spent of {{ '%.2f' % r.limit_amount }} ({{ r.used_percent }}%)</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endif %}
+{% if near %}
+<div class="flash warn" role="status">
+  <div>{{ near | length }} {{ 'category is' if near | length == 1 else 'categories are' }} near the limit (80% or more):
+    <ul>{% for r in near %}<li>{{ r.category }}: {{ r.used_percent }}% used</li>{% endfor %}</ul>
+  </div>
+</div>
+{% endif %}
+
+<div class="stats">
+  <div class="stat"><div class="label">Total limit</div><div class="value">{{ '%.2f' % overall.budget_limit }}</div></div>
+  <div class="stat"><div class="label">Spent</div><div class="value">{{ '%.2f' % overall.budget_spent }}</div></div>
+  <div class="stat"><div class="label">Remaining</div><div class="value {{ 'negative' if overall.remaining < 0 }}">{{ '%.2f' % overall.remaining }}</div></div>
+  <div class="stat"><div class="label">Used</div><div class="value">{{ overall.budget_used_percent }}%</div>
+    <div class="bar {{ 'over' if overall.budget_used_percent > 100 else ('warn' if overall.budget_used_percent >= 80) }}"><span style="width: {{ [overall.budget_used_percent, 100] | min }}%"></span></div>
+  </div>
+</div>
+
+<h2>Category limits</h2>
+<p class="muted">Spending is the expense transactions recorded on this budget (Q-10). A category turns yellow at 80% of its limit and red above it.</p>
+{% if limits %}
+<table class="stack">
+  <thead><tr><th>Category</th><th class="num">Limit</th><th class="num">Spent</th><th class="num">Remaining</th><th>Used</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for r in limits %}
+    <tr>
+      <td data-label="Category">{{ r.category }}</td>
+      <td data-label="Limit" class="num">{{ '%.2f' % r.limit_amount }}</td>
+      <td data-label="Spent" class="num">{{ '%.2f' % r.spent }}</td>
+      <td data-label="Remaining" class="num {{ 'negative' if r.remaining < 0 }}">{{ '%.2f' % r.remaining }}</td>
+      <td data-label="Used" class="share-cell">
+        <div class="share"><div class="bar {{ 'over' if r.status == 'exceeded' else ('warn' if r.status == 'near limit') }}"><span style="width: {{ [r.used_percent, 100] | min }}%"></span></div><span>{{ r.used_percent }}%</span></div>
+      </td>
+      <td data-label="Status"><span class="badge {{ 'off' if r.status == 'exceeded' else ('warn' if r.status == 'near limit' else 'on') }}">{{ r.status }}</span></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="card empty"><h2>No category limits yet</h2><p class="muted">A Budget Manager can set a spending limit for each category.</p></div>
+{% endif %}
+{% endblock %}

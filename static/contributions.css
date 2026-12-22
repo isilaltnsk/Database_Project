@@ -1,0 +1,39 @@
+/* Shared-budget pages: contributions (Q-09) and budget vs limit (Q-10).
+   Builds on style.css; works from 360 px to 1920 px without horizontal
+   scrolling (NFR-02). */
+
+/* sub-navigation of one budget */
+.tabs { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0 0 1rem; padding: 0; }
+.tabs a { padding: .45rem .95rem; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); color: var(--muted); font-weight: 600; font-size: .92rem;
+  text-decoration: none; }
+.tabs a:hover { color: var(--brand); border-color: #b8c4d6; }
+.tabs a.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+.card.narrow { max-width: 560px; }
+h2 { margin-top: 1.5rem; }
+.card h2, .stats + .card h2 { margin-top: 0; }
+
+/* share and usage meters inside table cells */
+.share { display: flex; align-items: center; gap: .6rem; min-width: 9rem; }
+.share .bar { flex: 1; }
+.share > span { min-width: 3.4rem; text-align: right; font-variant-numeric: tabular-nums;
+  font-weight: 600; }
+tr.former td { color: var(--muted); }
+.negative { color: var(--bad); }
+.row-actions { white-space: nowrap; text-align: right; }
+.row-actions a { margin-right: .4rem; }
+.pager { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; margin-bottom: 1rem; }
+
+/* status badges and warning box */
+.badge.warn { background: var(--warn-bg); color: var(--warn); }
+.flash.warn { background: var(--warn-bg); color: var(--warn); border-color: #fcd34d; }
+.flash.warn::before { content: "!"; display: inline-grid; place-items: center; width: 1.3rem;
+  height: 1.3rem; flex: none; border-radius: 50%; background: var(--warn); color: #fff;
+  font-size: .8rem; }
+.flash ul { margin: .25rem 0 0; padding-left: 1.1rem; font-weight: 500; }
+
+@media (max-width: 640px) {
+  .share { min-width: 0; width: 60%; }
+  .row-actions { text-align: right; }
+}

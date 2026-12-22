@@ -11,7 +11,7 @@ import psycopg2.errors
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, url_for)
 
-from db import execute, fetch_all, fetch_one, read_query
+from db import execute, fetch_all, fetch_one, get_connection, read_query
 
 bp = Blueprint("budgets", __name__, url_prefix="/budgets")
 
@@ -201,6 +201,44 @@ def invite_member(budget_id):
     return redirect(url_for("budgets.show_budget", budget_id=budget_id))
 
 
+LOCK_BUDGET = ("SELECT budget_id FROM SharedBudgets "
+               "WHERE budget_id = %(budget_id)s FOR UPDATE")
+
+# 0 rows if the member is not active, or is the last active Budget Manager
+# (Milestone 2 rule: a budget with members always keeps a manager).
+DEACTIVATE_MEMBER = """
+    UPDATE BudgetMembers bm SET is_active = FALSE
+    WHERE bm.budget_id = %(budget_id)s AND bm.user_id = %(user_id)s
+      AND bm.is_active
+      AND (bm.role = 'Regular'
+           OR EXISTS (SELECT 1 FROM BudgetMembers other
+                      WHERE other.budget_id = bm.budget_id
+                        AND other.user_id <> bm.user_id
+                        AND other.role = 'Budget Manager'
+                        AND other.is_active))
+    RETURNING bm.user_id
+"""
+
+
+def deactivate_member(budget_id, user_id):
+    """Lock the budget row, then deactivate the member: one transaction.
+
+    The lock (same as in contributions.change_role) makes removals and role
+    changes of one budget wait for each other, so two managers removing
+    each other at the same time cannot leave the budget without a manager.
+    """
+    params = {"budget_id": budget_id, "user_id": user_id}
+    conn = get_connection()
+    try:
+        with conn:  # commit on success, rollback on any error
+            with conn.cursor() as cur:
+                cur.execute(LOCK_BUDGET, params)
+                cur.execute(DEACTIVATE_MEMBER, params)
+                return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
 @bp.route("/<int:budget_id>/members/<int:user_id>/remove", methods=["POST"])
 def remove_member(budget_id, user_id):
     """A manager removes a member, or a member leaves (history is kept)."""
@@ -211,13 +249,14 @@ def remove_member(budget_id, user_id):
     if user_id == budget["owner_id"]:
         flash("The owner cannot be removed. Delete the budget instead.",
               "error")
+    elif deactivate_member(budget_id, user_id):
+        flash("You left the budget." if user_id == g.user["user_id"]
+              else "Member removed.", "success")
     else:
-        execute(
-            "UPDATE BudgetMembers SET is_active = FALSE "
-            "WHERE budget_id = %(budget_id)s AND user_id = %(user_id)s",
-            {"budget_id": budget_id, "user_id": user_id},
-        )
-        flash("Member removed.", "success")
+        flash("Not possible: the budget must keep at least one active "
+              "Budget Manager. Make another member Budget Manager first.",
+              "error")
+        return redirect(url_for("budgets.show_budget", budget_id=budget_id))
     if user_id == g.user["user_id"]:
         return redirect(url_for("budgets.list_budgets"))
     return redirect(url_for("budgets.show_budget", budget_id=budget_id))

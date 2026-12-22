@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{% block title %}Spending limits - {{ budget.name }}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='contributions.css') }}">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div>
+    <p class="eyebrow">Spending limits</p>
+    <h1>{{ budget.name }} <span class="badge {{ 'manager' if budget.my_role == 'Budget Manager' }}">{{ budget.my_role }}</span></h1>
+  </div>
+</div>
+{% include "contributions/_tabs.html" %}
+
+<div class="stats">
+  <div class="stat">
+    <div class="label">Configured limits</div>
+    <div class="value">{{ limit_count }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Exceeded limits</div>
+    <div class="value">{{ exceeded_count }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Unguarded (Q-08)</div>
+    <div class="value">{{ unguarded_count }}</div>
+  </div>
+  <div class="stat">
+    <div class="label">Sum of limits / Total</div>
+    <div class="value">{{ '%.2f' % limits_total }} / {{ '%.2f' % budget.total_limit }}</div>
+  </div>
+</div>
+
+<h2>Configured spending limits</h2>
+{% if limits %}
+<table class="stack">
+  <thead>
+    <tr>
+      <th>Category</th>
+      <th class="num">Limit</th>
+      <th class="num">Spent</th>
+      <th class="num">Remaining</th>
+      <th>Usage</th>
+      {% if budget.my_role == 'Budget Manager' %}<th>Actions</th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in limits %}
+    <tr>
+      <td data-label="Category">{{ row.category }}</td>
+      <td data-label="Limit" class="num">{{ '%.2f' % row.max_amount }}</td>
+      <td data-label="Spent" class="num">{{ '%.2f' % row.spent }}</td>
+      <td data-label="Remaining" class="num">{{ '%.2f' % row.remaining }}</td>
+      <td data-label="Usage">
+        <div style="min-width: 130px; flex: 0 1 180px;">
+          <div class="used-line">
+            <span>{{ row.used_percent }}%</span>
+            <span class="badge {{ 'off' if row.status == 'exceeded' else ('manager' if row.status == 'near limit' else 'on') }}">{{ row.status }}</span>
+          </div>
+          <div class="bar {{ 'over' if row.status == 'exceeded' else ('warn' if row.status == 'near limit') }}">
+            <span style="width: {{ [row.used_percent, 100] | min }}%"></span>
+          </div>
+        </div>
+      </td>
+      {% if budget.my_role == 'Budget Manager' %}
+      <td data-label="Actions">
+        <a href="{{ url_for('spending_limits.edit_limit', budget_id=budget.budget_id, limit_id=row.limit_id) }}">Edit</a>
+        &middot;
+        <form method="post" class="inline"
+              action="{{ url_for('spending_limits.delete_limit', budget_id=budget.budget_id, limit_id=row.limit_id) }}"
+              onsubmit="return confirm('Remove this spending limit?');">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit" class="link">Delete</button>
+        </form>
+      </td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="card empty">
+  <div class="icon">📊</div>
+  <h2>No spending limits yet</h2>
+  <p class="muted">Configure category limits below to track budget usage.</p>
+</div>
+{% endif %}
+
+<h2>Categories without a spending limit (Q-08)</h2>
+{% if unguarded %}
+<table class="stack">
+  <thead>
+    <tr>
+      <th>Category</th>
+      <th class="num">Expenses</th>
+      <th class="num">Total spent</th>
+      <th class="num">Share of budget limit</th>
+      {% if budget.my_role == 'Budget Manager' %}<th></th>{% endif %}
+    </tr>
+  </thead>
+  <tbody>
+  {% for row in unguarded %}
+    <tr>
+      <td data-label="Category">{{ row.category }}</td>
+      <td data-label="Expenses" class="num">{{ row.expense_count }}</td>
+      <td data-label="Total spent" class="num">{{ '%.2f' % row.total_spent }}</td>
+      <td data-label="Share of budget limit" class="num">{{ row.share_of_budget_limit }}%</td>
+      {% if budget.my_role == 'Budget Manager' %}
+      <td data-label="">
+        <a href="{{ url_for('spending_limits.list_limits', budget_id=budget.budget_id, category_id=row.category_id, _anchor='add-limit') }}">Set limit</a>
+      </td>
+      {% endif %}
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="card">
+  <p class="muted">All categories with shared expenses in this budget already have a spending limit.</p>
+</div>
+{% endif %}
+
+{% if budget.my_role == 'Budget Manager' %}
+<div class="card" id="add-limit">
+  <h2>Add spending limit</h2>
+  {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+  {% if available_categories %}
+  <form method="post" action="{{ url_for('spending_limits.create_limit', budget_id=budget.budget_id) }}" class="stack">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="category_id">Category (default categories)</label>
+    <select id="category_id" name="category_id" required>
+      {% for c in available_categories %}
+      <option value="{{ c.category_id }}" {{ 'selected' if values.get('category_id') == c.category_id|string }}>
+        {{ c.name }}
+      </option>
+      {% endfor %}
+    </select>
+    <label for="max_amount">Max amount</label>
+    <input id="max_amount" name="max_amount" type="number" step="0.01" min="0.01"
+           value="{{ values.get('max_amount', '') }}" required>
+    <div class="form-actions">
+      <button type="submit">Add spending limit</button>
+    </div>
+  </form>
+  {% else %}
+  <p class="muted">All default categories already have a spending limit for this budget.</p>
+  {% endif %}
+</div>
+{% else %}
+<div class="card">
+  <p class="muted">Only Budget Managers can add, edit, or remove spending limits.</p>
+</div>
+{% endif %}
+{% endblock %}

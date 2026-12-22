@@ -177,3 +177,30 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   table.stack td::before { content: attr(data-label); font-weight: 700; color: var(--muted); text-align: left; }
   tbody tr:hover td { background: none; }
 }
+
+/* ---------- detail, forms, profile, admin (Q-01, Q-02 pages) ---------- */
+.head-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.eyebrow a { color: inherit; text-decoration: none; }
+.eyebrow a:hover { color: var(--brand); }
+.stat .value.small { font-size: 1rem; font-weight: 700; }
+.who { display: inline-flex; align-items: center; gap: .55rem; font-weight: 600; }
+.who .avatar { background: #e0e9ff; color: #1e3a8a; }
+.avatar.lg { width: 3.5rem; height: 3.5rem; font-size: 1.5rem; flex: none; }
+.input-row { display: flex; gap: .6rem; }
+.input-row input { flex: 1; min-width: 0; }
+.form-wrap { max-width: 640px; margin: 0 auto; }
+.profile-head { display: flex; align-items: center; gap: 1rem; }
+.profile-head h1 { margin: 0; }
+.profile-head p { margin: 0; }
+form.filter { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-end; }
+form.filter > div { flex: 1; min-width: 200px; }
+form.filter label { display: block; font-weight: 600; margin-bottom: .3rem; }
+form.filter input { width: 100%; padding: .6rem .8rem; border: 1px solid #b8c4d6; border-radius: 10px; font: inherit; }
+.pager-row { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin: 1rem 0; }
+h2 .badge { margin-left: .3rem; }
+@media (max-width: 640px) {
+  .input-row { flex-direction: column; }
+  table.stack td.row-actions:empty { display: none; }
+  table.stack td { flex-wrap: wrap; row-gap: .3rem; }
+  table.stack td > .who { margin-left: auto; }
+}

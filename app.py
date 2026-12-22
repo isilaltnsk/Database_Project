@@ -1,24 +1,69 @@
-"""CommonCents - Flask application entry point (Milestone 3 skeleton)."""
+"""CommonCents - Flask application entry point."""
 import importlib
 import os
+import secrets
+from datetime import date, timedelta
 from pathlib import Path
 
+import click
 from flask import Flask, abort, jsonify, redirect, request
 
 import admin_users
 import auth
 import budgets
+import contributions
+import recurring
+import run_recurring_job
+import spending_limits
+import transactions
 from auth import admin_required, home_url
 from db import fetch_all
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "dev-only-change-me")
-app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+
+# NFR-01: session and cookie security.
+# Without SECRET_KEY in .env a random key is used, so a known default key
+# can never be used to forge session cookies (sessions end on restart).
+app.config["SECRET_KEY"] = os.getenv("SECRET_KEY") or secrets.token_hex(32)
+if not os.getenv("SECRET_KEY"):
+    print("WARNING: SECRET_KEY is not set in .env - using a random key.")
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,   # JavaScript cannot read the cookie
+    SESSION_COOKIE_SAMESITE="Lax",  # not sent with cross-site POSTs
+    # only over HTTPS when deployed (COOKIE_SECURE=1); off for localhost
+    SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1",
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=2),  # idle logout
+    MAX_CONTENT_LENGTH=1024 * 1024,  # reject request bodies over 1 MB
+)
+
+# Inline styles (progress bars) and the inline confirm() dialogs are the
+# only inline code; everything else must come from this server.
+CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; "
+       "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+       "frame-ancestors 'none'; form-action 'self'; base-uri 'self'")
+
+
+@app.after_request
+def security_headers(response):
+    """NFR-01: browser-side protections on every response."""
+    response.headers.setdefault("Content-Security-Policy", CSP)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "same-origin")
+    if request.endpoint and request.endpoint != "static":
+        # pages show personal financial data: never cache them
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 
 # Pages of each member live in their own module (blueprint).
 app.register_blueprint(auth.bp)
 app.register_blueprint(budgets.bp)
+app.register_blueprint(contributions.bp)
+app.register_blueprint(spending_limits.bp)
+app.register_blueprint(recurring.bp)
 app.register_blueprint(admin_users.bp)
+app.register_blueprint(transactions.bp)
 
 # Pages of other members are registered when their module exists, so the
 # app keeps starting while they are still being pushed (add names here).
@@ -37,14 +82,23 @@ def page_flags():
 
 
 QUERY_DIR = Path(__file__).parent / "queries"
+# Read-only queries that /queries/<name> may run (allowlist, no paths).
+# Q-07 changes data, so it only runs from the Admin job page or the CLI.
+READ_QUERIES = {p.stem for p in QUERY_DIR.glob("q*.sql")} - {
+    "q07_due_recurring_payments"}
+
+
+def clamp(value, low, high):
+    """Keep a number from the URL inside a safe range (no HTTP 500)."""
+    return min(max(value, low), high)
 
 
 def run_query_file(name, params):
     """Execute one planned complex query (queries/<name>.sql) via Flask."""
-    path = QUERY_DIR / f"{name}.sql"
-    if not path.is_file():
+    if name not in READ_QUERIES:
         abort(404)
-    return fetch_all(path.read_text(encoding="utf-8"), params)
+    return fetch_all((QUERY_DIR / f"{name}.sql").read_text(encoding="utf-8"),
+                     params)
 
 
 @app.route("/")
@@ -66,7 +120,7 @@ def db_check():
 @admin_required
 def users():
     """Raw SQL #2: list active users (parametrized, paginated)."""
-    limit = request.args.get("limit", 10, type=int)
+    limit = clamp(request.args.get("limit", 10, type=int), 1, 200)
     rows = fetch_all(
         "SELECT user_id, username, email, role FROM Users "
         "WHERE is_active = %(active)s ORDER BY user_id LIMIT %(limit)s",
@@ -94,17 +148,25 @@ def stats():
     return jsonify(fetch_all(sql))
 
 
+def url_date(name, default):
+    """A YYYY-MM-DD date from the URL; an invalid value uses the default."""
+    try:
+        return date.fromisoformat(request.args.get(name, ""))
+    except ValueError:
+        return default
+
+
 def query_params():
     """Collect the parameters the planned queries use (from the URL)."""
     args = request.args
     return {
         "user_id": args.get("user_id", 2, type=int),
         "budget_id": args.get("budget_id", 1, type=int),
-        "date_from": args.get("date_from", "2026-01-01"),
-        "date_to": args.get("date_to", "2026-12-31"),
-        "min_tx": args.get("min_tx", 0, type=int),
-        "limit": args.get("limit", 20, type=int),
-        "offset": args.get("offset", 0, type=int),
+        "date_from": url_date("date_from", date(date.today().year, 1, 1)),
+        "date_to": url_date("date_to", date.today()),
+        "min_tx": clamp(args.get("min_tx", 0, type=int), 0, 10_000_000),
+        "limit": clamp(args.get("limit", 20, type=int), 1, 200),
+        "offset": clamp(args.get("offset", 0, type=int), 0, 1_000_000),
         "filter_user_id": args.get("filter_user_id", type=int),
         "category_id": args.get("category_id", type=int),
         "min_amount": args.get("min_amount", type=float),
@@ -119,5 +181,23 @@ def planned_query(name):
     return jsonify(run_query_file(name, query_params()))
 
 
+@app.cli.command("run-recurring")
+@click.option("--dry-run", is_flag=True, help="Preview without committing.")
+@click.option("--catch-up", is_flag=True, help="Process missed periods.")
+def run_recurring_cli(dry_run, catch_up):
+    """Run the daily Q-07 recurring payments job (FR-07)."""
+    summary = run_recurring_job.process_due_payments(
+        dry_run=dry_run, catch_up=catch_up
+    )
+    mode = "Dry run" if summary["dry_run"] else "Committed"
+    click.echo(
+        f"{mode}: processed {summary['processed_payments']} payment(s) "
+        f"totaling {summary['total_amount']:.2f} across "
+        f"{summary['updated_accounts']} account(s) "
+        f"({summary['passes']} pass(es))."
+    )
+
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    # the interactive debugger only when asked for (FLASK_DEBUG=1 in .env)
+    app.run(debug=os.getenv("FLASK_DEBUG") == "1")
