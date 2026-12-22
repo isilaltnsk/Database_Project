@@ -1,5 +1,6 @@
 """CommonCents - Flask application entry point."""
 import importlib
+import math
 import os
 import secrets
 from datetime import date, timedelta
@@ -91,9 +92,27 @@ READ_QUERIES = {p.stem for p in QUERY_DIR.glob("q*.sql")} - {
     "q07_due_recurring_payments"}
 
 
+MAX_INT = 2_147_483_647
+MAX_AMOUNT = 9_999_999_999.99
+
+
 def clamp(value, low, high):
     """Keep a number from the URL inside a safe range (no HTTP 500)."""
     return min(max(value, low), high)
+
+
+def opt_int(args, name):
+    """Optional positive 32-bit int from the URL (None if absent)."""
+    val = args.get(name, type=int)
+    return clamp(val, 1, MAX_INT) if val is not None else None
+
+
+def opt_amount(args, name):
+    """Optional finite non-negative amount from the URL."""
+    val = args.get(name, type=float)
+    if val is None or not math.isfinite(val):
+        return None
+    return clamp(val, 0.0, MAX_AMOUNT)
 
 
 def run_query_file(name, params):
@@ -163,17 +182,17 @@ def query_params():
     """Collect the parameters the planned queries use (from the URL)."""
     args = request.args
     return {
-        "user_id": args.get("user_id", 2, type=int),
-        "budget_id": args.get("budget_id", 1, type=int),
+        "user_id": clamp(args.get("user_id", 2, type=int), 1, MAX_INT),
+        "budget_id": clamp(args.get("budget_id", 1, type=int), 1, MAX_INT),
         "date_from": url_date("date_from", date(date.today().year, 1, 1)),
         "date_to": url_date("date_to", date.today()),
         "min_tx": clamp(args.get("min_tx", 0, type=int), 0, 10_000_000),
         "limit": clamp(args.get("limit", 20, type=int), 1, 200),
         "offset": clamp(args.get("offset", 0, type=int), 0, 1_000_000),
-        "filter_user_id": args.get("filter_user_id", type=int),
-        "category_id": args.get("category_id", type=int),
-        "min_amount": args.get("min_amount", type=float),
-        "max_amount": args.get("max_amount", type=float),
+        "filter_user_id": opt_int(args, "filter_user_id"),
+        "category_id": opt_int(args, "category_id"),
+        "min_amount": opt_amount(args, "min_amount"),
+        "max_amount": opt_amount(args, "max_amount"),
     }
 
 
