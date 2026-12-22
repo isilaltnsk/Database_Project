@@ -27,7 +27,7 @@
       </div>
       <div>
         <label for="date">Date</label>
-        <input id="date" name="date" type="date" max="{{ today }}" value="{{ values.date }}" required>
+        <input id="date" name="date" type="date" min="{{ budget.start_date }}" max="{{ [today, budget.end_date | string] | min }}" value="{{ values.date }}" required>
       </div>
     </div>
     <p class="hint">The contribution is saved in your name. Only active members can add one.</p>

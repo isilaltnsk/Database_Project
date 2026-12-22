@@ -6,6 +6,7 @@ Rules (Milestone 2, CRUD plan):
 - Only active members of a budget see its contributions.
 - Only an active member can add a contribution; the SQL itself checks the
   membership (INSERT ... SELECT), so a removed member cannot add one.
+- The date of a contribution must be inside the budget period.
 - Members edit and delete only their own contributions, and only while
   they are still active members (EXISTS check in the SQL).
 - Member totals come from Q-09, so former members keep their history.
@@ -44,7 +45,7 @@ def users_only():
         abort(403)
 
 
-def parse_contribution_form(form):
+def parse_contribution_form(form, budget):
     """Validate amount and date.
 
     Returns (values, data, errors): values are the texts typed (shown again
@@ -68,6 +69,9 @@ def parse_contribution_form(form):
         data["date"] = date.fromisoformat(values["date"])
         if data["date"] > date.today():
             errors.append("The date cannot be in the future.")
+        elif not budget["start_date"] <= data["date"] <= budget["end_date"]:
+            errors.append("The date is outside the budget period "
+                          f"({budget['start_date']} - {budget['end_date']}).")
     except ValueError:
         errors.append("Enter a valid date.")
     return values, data, errors
@@ -117,16 +121,19 @@ def list_contributions(budget_id):
 @bp.route("/<int:budget_id>/contributions", methods=["POST"])
 def add_contribution(budget_id):
     budget = load_budget(budget_id)
-    values, data, errors = parse_contribution_form(request.form)
+    values, data, errors = parse_contribution_form(request.form, budget)
     if not errors:
         try:
-            # INSERT ... SELECT: 0 rows unless the user is an active member.
+            # INSERT ... SELECT: 0 rows unless the user is an active member
+            # and the date is inside the budget period.
             added = execute(
                 "INSERT INTO Contributions (budget_id, user_id, amount, date) "
                 "SELECT bm.budget_id, bm.user_id, %(amount)s, %(date)s "
                 "FROM BudgetMembers bm "
+                "JOIN SharedBudgets b ON b.budget_id = bm.budget_id "
                 "WHERE bm.budget_id = %(budget_id)s "
                 "AND bm.user_id = %(user_id)s AND bm.is_active "
+                "AND %(date)s BETWEEN b.start_date AND b.end_date "
                 "RETURNING contribution_id",
                 dict(data, budget_id=budget_id,
                      user_id=g.user["user_id"]),
@@ -164,8 +171,9 @@ def edit_contribution(budget_id, contribution_id):
     values = {"amount": row["amount"], "date": row["date"].isoformat()}
     errors = []
     if request.method == "POST":
-        values, data, errors = parse_contribution_form(request.form)
+        values, data, errors = parse_contribution_form(request.form, budget)
         if not errors:
+            # The form check already keeps the new date in the budget period.
             try:
                 changed = execute(
                     "UPDATE Contributions c "

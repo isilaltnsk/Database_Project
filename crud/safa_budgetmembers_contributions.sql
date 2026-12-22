@@ -86,25 +86,40 @@ RETURNING user_id, role;
 -- =========================== Contributions ===========================
 
 -- CREATE: add a contribution (FR-09). INSERT ... SELECT from BudgetMembers
--- writes the row only if the user is an active member of the budget.
--- 0 rows = not an active member.
+-- writes the row only if the user is an active member of the budget and
+-- the date is inside the budget period. 0 rows = one of these is not true.
 INSERT INTO Contributions (budget_id, user_id, amount, date)
 SELECT bm.budget_id, bm.user_id, 400.00, DATE '2026-12-01'
 FROM BudgetMembers bm
+JOIN SharedBudgets b ON b.budget_id = bm.budget_id
 WHERE bm.budget_id = :budget_id AND bm.user_id = :owner_id AND bm.is_active
+  AND DATE '2026-12-01' BETWEEN b.start_date AND b.end_date
 RETURNING contribution_id AS first_id \gset
 
 INSERT INTO Contributions (budget_id, user_id, amount, date)
 SELECT bm.budget_id, bm.user_id, 150.00, DATE '2026-12-02'
 FROM BudgetMembers bm
+JOIN SharedBudgets b ON b.budget_id = bm.budget_id
 WHERE bm.budget_id = :budget_id AND bm.user_id = :owner_id AND bm.is_active
+  AND DATE '2026-12-02' BETWEEN b.start_date AND b.end_date
 RETURNING contribution_id AS second_id \gset
 
 INSERT INTO Contributions (budget_id, user_id, amount, date)
 SELECT bm.budget_id, bm.user_id, 300.00, DATE '2026-12-02'
 FROM BudgetMembers bm
+JOIN SharedBudgets b ON b.budget_id = bm.budget_id
 WHERE bm.budget_id = :budget_id AND bm.user_id = :friend_id AND bm.is_active
+  AND DATE '2026-12-02' BETWEEN b.start_date AND b.end_date
 RETURNING contribution_id, user_id, amount, date;
+
+-- A date before the budget starts (2026-12-01) is refused: 0 rows.
+INSERT INTO Contributions (budget_id, user_id, amount, date)
+SELECT bm.budget_id, bm.user_id, 50.00, DATE '2026-11-30'
+FROM BudgetMembers bm
+JOIN SharedBudgets b ON b.budget_id = bm.budget_id
+WHERE bm.budget_id = :budget_id AND bm.user_id = :friend_id AND bm.is_active
+  AND DATE '2026-11-30' BETWEEN b.start_date AND b.end_date
+RETURNING contribution_id;
 
 -- CHECK (amount > 0) rejects a zero or negative amount: this ERROR is
 -- expected. The savepoint keeps the demo transaction usable.
@@ -189,7 +204,9 @@ RETURNING user_id, role, is_active;
 INSERT INTO Contributions (budget_id, user_id, amount, date)
 SELECT bm.budget_id, bm.user_id, 99.00, DATE '2026-12-02'
 FROM BudgetMembers bm
+JOIN SharedBudgets b ON b.budget_id = bm.budget_id
 WHERE bm.budget_id = :budget_id AND bm.user_id = :owner_id AND bm.is_active
+  AND DATE '2026-12-02' BETWEEN b.start_date AND b.end_date
 RETURNING contribution_id;
 
 -- ... but their earlier contribution is still in the history.
