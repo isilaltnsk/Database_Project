@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Savings goals{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">Personal finance</p><h1>Savings goals</h1></div>
+  <div class="head-actions">
+    <a class="button button-outline" href="{{ url_for('accounts.list_accounts') }}">Accounts</a>
+    <a class="button" href="{{ url_for('goals.create_goal') }}">+ New goal</a>
+  </div>
+</div>
+{% if goals %}
+<div class="budget-grid">
+  {% for goal in goals %}
+  <article class="budget-card">
+    <div class="budget-top">
+      <div>
+        <h2>{{ goal.goal_name }}</h2>
+        <span class="muted">{{ goal.account_name }}</span>
+      </div>
+      <span class="badge {{ {'Completed': 'on', 'Expired': 'off', 'Pending': 'manager'}.get(goal.goal_status, '') }}">{{ 'Due soon' if goal.goal_status == 'Pending' else goal.goal_status }}</span>
+    </div>
+    <div>
+      <div class="used-line">
+        <span>{{ "{:,.2f}".format(goal.saved_amount) }} of {{ "{:,.2f}".format(goal.target_amount) }}</span>
+        <span>{{ goal.progress_percentage }}%</span>
+      </div>
+      <div class="bar"><span style="width: {{ goal.progress_percentage }}%"></span></div>
+    </div>
+    <div class="mini-stats">
+      <div><span>Remaining</span><b>{{ "{:,.2f}".format(goal.remaining_amount) }}</b></div>
+      <div><span>Days left</span><b>{{ goal.days_left }}</b></div>
+      <div><span>Per month</span><b>{{ "{:,.2f}".format(goal.needed_monthly_savings) if goal.needed_monthly_savings else '-' }}</b></div>
+    </div>
+    <span class="muted">Deadline: {{ goal.deadline }}</span>
+    <div class="head-actions">
+      <a class="button button-outline" href="{{ url_for('goals.edit_goal', goal_id=goal.goal_id) }}">Edit</a>
+      <form method="post" class="inline"
+            action="{{ url_for('goals.delete_goal', goal_id=goal.goal_id) }}"
+            onsubmit="return confirm('Cancel this goal? The savings account is kept.');">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit" class="danger">Cancel goal</button>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty">
+  <h2>No savings goals yet</h2>
+  <p class="muted">Link a target amount and a deadline to one of your savings accounts.</p>
+  <a class="button" href="{{ url_for('goals.create_goal') }}">Create goal</a>
+</div>
+{% endif %}
+{% endblock %}

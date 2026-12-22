@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Rename category{% endblock %}
+{% block content %}
+<div class="form-wrap">
+  <p class="eyebrow"><a href="{{ url_for('admin_monitor.categories_page') }}">&larr; Default categories</a></p>
+  <div class="card">
+    <h1>Rename {{ category.name }}</h1>
+    {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="name">Name</label>
+      <input id="name" name="name" required maxlength="50" value="{{ name }}">
+      <p class="hint">The new name is shown to every user, also on old transactions.</p>
+      <div class="form-actions">
+        <button type="submit">Save</button>
+        <a class="button button-outline" href="{{ url_for('admin_monitor.categories_page') }}">Back</a>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

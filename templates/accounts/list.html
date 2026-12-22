@@ -18,10 +18,17 @@
             <p>Manage your personal financial accounts.</p>
         </div>
 
-        <a class="button"
-           href="{{ url_for('accounts.create_account') }}">
-            + New Account
-        </a>
+        <div class="head-actions">
+            <a class="button button-outline"
+               href="{{ url_for('goals.list_goals') }}">
+                Savings Goals
+            </a>
+
+            <a class="button"
+               href="{{ url_for('accounts.create_account') }}">
+                + New Account
+            </a>
+        </div>
     </div>
 
     {% if accounts %}

@@ -10,12 +10,31 @@ from flask import (
 )
 
 from db import execute, fetch_all, fetch_one
+from routes import admin_monitor, goals
 
 
 bp = Blueprint("accounts", __name__, url_prefix="/accounts")
 
 ACCOUNT_TYPES = ("cash", "bank", "credit_card", "savings")
 MAX_BALANCE = Decimal("999999999999.99")
+
+
+@bp.record_once
+def register_related_pages(state):
+    """Register the goal (FR-06) and admin (FR-10) pages with this module.
+
+    app.py only imports routes.accounts, so the other pages of the same
+    owner are added to the application here.
+    """
+    state.app.register_blueprint(goals.bp)
+    state.app.register_blueprint(admin_monitor.bp)
+
+
+@bp.before_request
+def users_only():
+    """Accounts are personal; admins only monitor (FR-10)."""
+    if g.user["role"] == "Admin":
+        abort(403)
 
 
 def load_account(account_id):

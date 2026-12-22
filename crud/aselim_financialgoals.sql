@@ -1,61 +1,70 @@
--- ---------------------------------------------------------------------
--- G01 - CREATE: Create a savings goal
--- Parameters: (name, target_amount, current_amount, deadline, session_user_id, account_id)
--- UNIQUE (account_id) refjects a second goal for the same account (I am
--- hesitant on changing this)
--- Schema checks target_amount > 0 AND current_amount >= 0
--- ---------------------------------------------------------------------
+-- CRUD demo: FinancialGoals (Ahmet Selim Sahinturk, FR-06). Raw SQL, psql:
+--     psql -d commoncents -f crud/aselim_financialgoals.sql
+-- Everything runs in one transaction and is rolled back at the end.
+-- The Flask pages in routes/goals.py use the same statements.
+--
+-- The saved amount is not a column of FinancialGoals: it is the balance of
+-- the linked savings account (see Q-05).
+BEGIN;
 
-INSERT INTO FinancialGoals(user_id, account_id, name, target_amount, current_amount, deadline)
-SELECT a.user_id, a.account_id, %s, %s, %s, %s
+-- ---------- Setup: demo user with a savings and a cash account ----------
+INSERT INTO Users (username, email, password_hash)
+VALUES ('aselim.demo', 'aselim.demo@example.com', 'hash-placeholder')
+RETURNING user_id AS usr_id \gset
+
+INSERT INTO Accounts (user_id, name, type, balance)
+VALUES (:usr_id, 'Demo Savings', 'savings', 2500.00)
+RETURNING account_id AS sav_id \gset
+
+INSERT INTO Accounts (user_id, name, type, balance)
+VALUES (:usr_id, 'Demo Cash', 'cash', 200.00)
+RETURNING account_id AS cash_id \gset
+
+-- ---------------------------------------------------------------------
+-- G01 - CREATE: a goal for an own savings account. INSERT ... SELECT
+-- inserts nothing for a foreign or non-savings account; UNIQUE (account_id)
+-- rejects a second goal on the same account.
+-- ---------------------------------------------------------------------
+INSERT INTO FinancialGoals (user_id, account_id, name, target_amount, deadline)
+SELECT a.user_id, a.account_id, 'Demo Laptop', 10000.00, CURRENT_DATE + 180
 FROM Accounts AS a
-WHERE a.user_id = %s
-  AND a.account_id = %s
-  AND a.type = 'savings'
-RETURNING goal_id, user_id, account_id, name,
-          target_amount, current_amount, deadline;
+WHERE a.account_id = :sav_id AND a.user_id = :usr_id AND a.type = 'savings'
+RETURNING goal_id AS goal_id \gset
+
+-- The cash account is not a savings account: 0 rows are inserted.
+INSERT INTO FinancialGoals (user_id, account_id, name, target_amount, deadline)
+SELECT a.user_id, a.account_id, 'Demo Wrong', 500.00, CURRENT_DATE + 180
+FROM Accounts AS a
+WHERE a.account_id = :cash_id AND a.user_id = :usr_id AND a.type = 'savings'
+RETURNING goal_id, name;
 
 -- ---------------------------------------------------------------------
--- G02 - READ: Track goal progress
--- Parameters: (session_user_id)
--- Progress can be more than %100 when the target_amount is exceeded
+-- G02 - READ: goal progress (Q-05 is the full version).
 -- ---------------------------------------------------------------------
-
-SELECT g.goal_id,
-       g.account_id,
-       a.name AS account_name,
-       g.name AS goal_name,
-       g.target_amount,
-       g.current_amount,
-       g.deadline,
-       ROUND(g.current_amount * 100.0 / g.target_amount, 2) AS progress_pct
+SELECT g.goal_id, a.name AS account_name, g.name AS goal_name,
+       a.balance AS saved_amount, g.target_amount, g.deadline,
+       ROUND(a.balance * 100 / g.target_amount, 2) AS progress_pct
 FROM FinancialGoals AS g
 JOIN Accounts AS a ON a.account_id = g.account_id
-WHERE g.user_id = %s
-ORDER BY g.deadline ASC, g.goal_id ASC;
+WHERE g.user_id = :usr_id
+ORDER BY g.deadline, g.goal_id;
 
 -- ---------------------------------------------------------------------
--- G03 - UPDATE: Update saved amount/goal
--- Parameters: (new_name, new_target_amount, new_current_amount, new_deadline, goal_id, session_user_id)
--- The CHECK constraints reject invalid amounts, the app should validate too
+-- G03 - UPDATE: change the name, target or deadline of an own goal.
 -- ---------------------------------------------------------------------
-
 UPDATE FinancialGoals
-SET name = %s,
-    target_amount = %s,
-    current_amount = %s,
-    deadline = %s
-WHERE goal_id = %s
-  AND user_id = %s
-RETURNING goal_id, account_id, name, target_amount,
-          current_amount, deadline;
+SET name = 'Demo New Laptop', target_amount = 12500.00,
+    deadline = CURRENT_DATE + 365
+WHERE goal_id = :goal_id AND user_id = :usr_id
+RETURNING goal_id, name, target_amount, deadline;
 
 -- ---------------------------------------------------------------------
--- G04 - DELETE: Cancel a goal
--- Parameters: (goal_id, session_user_id)
+-- G04 - DELETE: cancel a goal. The savings account and its money stay.
 -- ---------------------------------------------------------------------
-
 DELETE FROM FinancialGoals
-WHERE goal_id = %s
-  AND user_id = %s
-RETURNING goal_id, account_id, name;
+WHERE goal_id = :goal_id AND user_id = :usr_id
+RETURNING goal_id, name;
+
+SELECT account_id, name, balance FROM Accounts WHERE account_id = :sav_id;
+
+ROLLBACK;

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}{{ 'Edit goal' if goal else 'New goal' }}{% endblock %}
+{% block content %}
+<div class="form-wrap">
+  <p class="eyebrow"><a href="{{ url_for('goals.list_goals') }}">&larr; Savings goals</a></p>
+  <div class="card">
+    <h1>{{ 'Edit goal' if goal else 'New savings goal' }}</h1>
+    {% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    {% if not goal and not accounts %}
+    <p>A goal needs a savings account that does not track another goal.</p>
+    <a class="button" href="{{ url_for('accounts.create_account') }}">Create a savings account</a>
+    {% else %}
+    <form method="post" class="stack">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <label for="name">Goal name</label>
+      <input id="name" name="name" maxlength="100" required value="{{ values.get('name', '') }}">
+      {% if goal %}
+      <p class="hint">Savings account: {{ goal.account_name }} (balance {{ "{:,.2f}".format(goal.balance) }})</p>
+      {% else %}
+      <label for="account_id">Savings account</label>
+      <select id="account_id" name="account_id" required>
+        {% for a in accounts %}
+        <option value="{{ a.account_id }}" {{ 'selected' if values.get('account_id') == a.account_id | string }}>{{ a.name }} ({{ "{:,.2f}".format(a.balance) }})</option>
+        {% endfor %}
+      </select>
+      {% endif %}
+      <div class="form-row">
+        <div>
+          <label for="target_amount">Target amount</label>
+          <input id="target_amount" name="target_amount" type="number" step="0.01" min="0.01" required value="{{ values.get('target_amount', '') }}">
+        </div>
+        <div>
+          <label for="deadline">Deadline</label>
+          <input id="deadline" name="deadline" type="date" required value="{{ values.get('deadline', '') }}">
+        </div>
+      </div>
+      <p class="hint">The saved amount is the balance of the savings account, so it changes when you record a transaction on that account.</p>
+      <div class="form-actions">
+        <button type="submit">{{ 'Save changes' if goal else 'Create goal' }}</button>
+        <a class="button button-outline" href="{{ url_for('goals.list_goals') }}">Back</a>
+      </div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

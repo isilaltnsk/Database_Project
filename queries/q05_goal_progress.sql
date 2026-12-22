@@ -2,9 +2,11 @@
 -- Every goal tracks one savings account (1:1). The saved amount is not
 -- stored in FinancialGoals: it is the current balance of that account, so
 -- progress is always consistent with the account (derived value).
--- Shows progress %, remaining amount, days left, the monthly saving needed
+-- Shows progress percent, remaining amount, days left, the monthly saving needed
 -- to reach the target and a status. Goals that need attention come first
 -- (Pending, Expired, In progress, Completed).
+-- Note: do not write a percent sign in these comments, psycopg2 would read
+-- it as a parameter placeholder.
 -- Params: filter_user_id (one user's goals; NULL = all users, for the Admin)
 SELECT
     a.name AS account_name,

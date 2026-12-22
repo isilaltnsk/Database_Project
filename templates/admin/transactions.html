@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Transaction monitor{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='admin_monitor.css') }}">{% endblock %}
+{% block content %}
+<div class="page-head">
+  <div><p class="eyebrow">Admin &middot; read-only</p><h1>Transaction monitor</h1></div>
+</div>
+{% include "admin/_monitor_tabs.html" %}
+{% if errors %}<ul class="errors">{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+<form method="get" class="card monitor-filter">
+  <div><label for="date_from">From</label>
+    <input id="date_from" name="date_from" type="date" value="{{ filters.date_from }}"></div>
+  <div><label for="date_to">To</label>
+    <input id="date_to" name="date_to" type="date" value="{{ filters.date_to }}"></div>
+  <div><label for="username">Username</label>
+    <input id="username" name="username" maxlength="50" value="{{ filters.username }}"></div>
+  <div><label for="category_id">Category</label>
+    <select id="category_id" name="category_id">
+      <option value="">All</option>
+      {% for c in categories %}
+      <option value="{{ c.category_id }}" {{ 'selected' if filters.category_id == c.category_id | string }}>{{ c.name }}{% if c.username %} ({{ c.username }}){% endif %}</option>
+      {% endfor %}
+    </select></div>
+  <div><label for="min_amount">Min amount</label>
+    <input id="min_amount" name="min_amount" type="number" step="0.01" min="0" value="{{ filters.min_amount }}"></div>
+  <div><label for="max_amount">Max amount</label>
+    <input id="max_amount" name="max_amount" type="number" step="0.01" min="0" value="{{ filters.max_amount }}"></div>
+  <div class="head-actions">
+    <button type="submit">Filter</button>
+    {% if active %}<a class="button button-outline" href="{{ url_for('admin_monitor.transactions_page') }}">Clear</a>{% endif %}
+  </div>
+</form>
+<table class="stack">
+  <thead><tr>
+    <th>Date</th><th>User</th><th>Account</th><th>Category</th>
+    <th>Shared budget</th><th>Description</th><th class="num">Amount</th>
+  </tr></thead>
+  <tbody>
+  {% for t in transactions %}
+    <tr>
+      <td data-label="Date" class="monitor-date">{{ t.date }}</td>
+      <td data-label="User">{{ t.username }}</td>
+      <td data-label="Account">{{ t.account_name }}</td>
+      <td data-label="Category">{{ t.category_name }}</td>
+      <td data-label="Shared budget">{{ t.shared_budget_name or '-' }}</td>
+      <td data-label="Description">{{ t.description or '-' }}</td>
+      <td data-label="Amount" class="num"><span class="badge {{ 'on' if t.type == 'income' else 'off' }}">{{ t.type }}</span> {{ '+' if t.type == 'income' else '-' }}{{ "{:,.2f}".format(t.amount) }}</td>
+    </tr>
+  {% else %}
+    <tr><td colspan="7" class="muted">No transactions match.</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<div class="pager-row">
+  {% if page > 1 %}<a class="button button-outline" href="{{ url_for('admin_monitor.transactions_page', page=page-1, **active) }}">&larr; Previous</a>{% else %}<span></span>{% endif %}
+  <span class="muted">Page {{ page }}</span>
+  {% if has_next %}<a class="button button-outline" href="{{ url_for('admin_monitor.transactions_page', page=page+1, **active) }}">Next &rarr;</a>{% else %}<span></span>{% endif %}
+</div>
+{% endblock %}
